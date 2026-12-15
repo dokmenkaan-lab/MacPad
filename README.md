@@ -4,7 +4,8 @@
 
 - **Website:** https://dokmenkaan-lab.github.io/MacPad/
 - **Repository:** https://github.com/dokmenkaan-lab/MacPad
-- **IPA Builds:** GitHub Actions (`Build MacPad iPadOS IPA`)
+- **Download `.ipa`:** https://github.com/dokmenkaan-lab/MacPad/releases/latest/download/MacPad.ipa
+- **Releases & Builds:** [GitHub Releases](https://github.com/dokmenkaan-lab/MacPad/releases/latest) · [GitHub Actions](https://github.com/dokmenkaan-lab/MacPad/actions/workflows/build-ipa.yml)
 
 ## Supported macOS Versions
 

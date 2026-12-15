@@ -18,6 +18,13 @@ on:
       - "README.md"
       - "docs/**"
 
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
     runs-on: macos-latest
@@ -42,6 +49,8 @@ jobs:
           xcodegen --version
 
       - name: Fetch StikJIT.xcframework
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
           ./scripts/fetch_stikjit.sh "${{ inputs.stikjit_mode || 'auto' }}"
@@ -49,6 +58,7 @@ jobs:
       - name: Build unsigned sideloadable IPA
         id: build_ipa
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MACPAD_BUNDLE_ID: ${{ inputs.bundle_id || 'com.macpad.app' }}
           STIKJIT_FETCH_MODE: ${{ inputs.stikjit_mode || 'auto' }}
         run: |
@@ -56,6 +66,30 @@ jobs:
             echo "Retrying after rebuilding StikJIT.xcframework from source for current Xcode..."
             ./scripts/fetch_stikjit.sh build
             ./scripts/build_ipa.sh
+          fi
+
+      - name: Upload MacPad.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacPad-IPA
+          path: |
+            dist/MacPad.ipa
+            dist/MacPad.ipa.sha256
+          if-no-files-found: error
+
+      - name: Publish MacPad.ipa to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          NOTES="Unsigned sideloadable iPadOS .ipa for MacPad (iPadOS 17.4+, iPad A16 & M1–M5, macOS Catalina 10.15 through Tahoe 26, built-in StikJIT). Sideload using SideStore, AltStore, or Sideloadly with app extensions preserved."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/MacPad.ipa dist/MacPad.ipa.sha256 --clobber
+          else
+            gh release create "$TAG" dist/MacPad.ipa dist/MacPad.ipa.sha256 \
+              --title "MacPad $TAG" \
+              --notes "$NOTES" \
+              --latest
           fi
 
       - name: Run unit tests on iPad Simulator (when available)
@@ -71,12 +105,3 @@ jobs:
           else
             echo "No iPad simulator found on runner; skipping simulator tests."
           fi
-
-      - name: Upload MacPad.ipa artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MacPad-IPA
-          path: |
-            dist/MacPad.ipa
-            dist/MacPad.ipa.sha256
-          if-no-files-found: error

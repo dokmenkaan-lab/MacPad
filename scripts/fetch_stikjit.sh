@@ -45,7 +45,11 @@ download_release() {
   trap 'rm -rf "$tmp_dir"' RETURN
 
   local release_json asset_url
-  release_json="$(curl -fsSL https://api.github.com/repos/StikDebug/StikJIT/releases/latest)"
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    release_json="$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/repos/StikDebug/StikJIT/releases/latest)"
+  else
+    release_json="$(curl -fsSL https://api.github.com/repos/StikDebug/StikJIT/releases/latest)"
+  fi
   asset_url="$(printf '%s' "$release_json" | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
