@@ -22,18 +22,21 @@ build_from_source() {
   fi
   xcodegen generate
   xcodebuild archive \
+    -project StikJIT.xcodeproj \
     -scheme StikJIT \
+    -configuration Release \
     -destination 'generic/platform=iOS' \
     -archivePath "$tmp_dir/StikJIT.xcarchive" \
-    BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
+    SKIP_INSTALL=NO \
+    BUILD_LIBRARY_FOR_DISTRIBUTION=NO \
     CODE_SIGNING_ALLOWED=NO \
-    CODE_SIGNING_REQUIRED=NO \
-    | tail -n 25
+    CODE_SIGNING_REQUIRED=NO
 
   rm -rf "$OUT_XCFRAMEWORK"
   xcodebuild -create-xcframework \
     -framework "$tmp_dir/StikJIT.xcarchive/Products/Library/Frameworks/StikJIT.framework" \
     -output "$OUT_XCFRAMEWORK"
+  find "$OUT_XCFRAMEWORK" -name '*.swiftinterface' -delete
   popd >/dev/null
   echo "[fetch_stikjit] Built $OUT_XCFRAMEWORK from source."
 }

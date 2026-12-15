@@ -10,7 +10,7 @@ on:
       stikjit_mode:
         description: "StikJIT fetch mode (auto, download, or build)"
         required: false
-        default: "auto"
+        default: "build"
   push:
     branches:
       - main
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,14 +53,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
-          ./scripts/fetch_stikjit.sh "${{ inputs.stikjit_mode || 'auto' }}"
+          ./scripts/fetch_stikjit.sh "${{ inputs.stikjit_mode || 'build' }}"
 
       - name: Build unsigned sideloadable IPA
         id: build_ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MACPAD_BUNDLE_ID: ${{ inputs.bundle_id || 'com.macpad.app' }}
-          STIKJIT_FETCH_MODE: ${{ inputs.stikjit_mode || 'auto' }}
+          STIKJIT_FETCH_MODE: ${{ inputs.stikjit_mode || 'build' }}
         run: |
           if ! ./scripts/build_ipa.sh; then
             echo "Retrying after rebuilding StikJIT.xcframework from source for current Xcode..."
