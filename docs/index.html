@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MacPad — Run macOS on iPad with Built-in JIT</title>
+  <meta name="description" content="Open-source iPadOS utility for downloading Apple OS Recovery installers, tuning Jetsam-safe macOS (Catalina to Tahoe) specs for iPad (A16) and M1–M5, and preparing StikJIT for UTM.">
+  <meta property="og:title" content="MacPad — Run macOS on iPad with Built-in JIT">
+  <meta property="og:description" content="Download official macOS installers (Catalina 10.15 through Tahoe 26), configure recommended iPad (A16) & M1–M5 specs, and prepare built-in StikJIT via sideloaded .ipa.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://dokmenkaan-lab.github.io/MacPad/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <img src="favicon.svg" alt="" class="brand-mark" width="20" height="20">
+        <span>MacPad</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#specs">Spec Calculator</a>
+        <a href="#compatibility">Compatibility</a>
+        <a href="#architecture">How It Works</a>
+        <a href="#install">Build &amp; Sideload</a>
+        <a href="https://github.com/dokmenkaan-lab/MacPad">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">MacPad</h1>
+      <p class="intro-lead">
+        An iPadOS SwiftUI app for downloading official Apple OS Recovery media, generating
+        OpenCore + UTM&nbsp;v4 macOS virtual machines tuned for <strong>iPad (A16)</strong> and
+        <strong>M1–M5 iPads</strong>, and enabling on-device JIT via built-in StikJIT.
+      </p>
+      <div class="action-row">
+        <a
+          id="cta-download-ipa"
+          class="btn btn-primary"
+          href="https://github.com/dokmenkaan-lab/MacPad/actions/workflows/build-ipa.yml"
+        >Get .ipa via GitHub Actions</a>
+        <a
+          id="cta-view-source"
+          class="btn btn-secondary"
+          href="https://github.com/dokmenkaan-lab/MacPad"
+        >View Source on GitHub</a>
+      </div>
+      <p class="meta-line">
+        iPadOS 17.4+ &middot; macOS Catalina 10.15 – Tahoe 26 &middot; iPad (A16) &amp; M1–M5 &middot; No Paid Developer Account Required
+      </p>
+    </section>
+
+    <section id="specs" class="doc-section" aria-labelledby="specs-heading">
+      <h2 id="specs-heading">Recommended Spec Calculator</h2>
+      <p class="section-desc">
+        Select your iPad hardware and target macOS version to preview the exact Jetsam-safe RAM
+        allocation, vCPU count, disk size, OpenCore image, and QEMU flags applied automatically inside MacPad.
+      </p>
+
+      <div class="calculator-panel">
+        <div class="controls-grid">
+          <div class="field">
+            <label for="ipad-select">Target iPad Model</label>
+            <select id="ipad-select" name="ipad">
+              <option value="a16">iPad (A16, 11th Gen) — 6 GB RAM</option>
+              <option value="m1_8gb">iPad Air / Pro (M1) — 8 GB RAM</option>
+              <option value="m1_16gb">iPad Pro (M1, 1–2 TB) — 16 GB RAM</option>
+              <option value="m2_8gb">iPad Air / Pro (M2) — 8 GB RAM</option>
+              <option value="m2_16gb">iPad Pro (M2, 1–2 TB) — 16 GB RAM</option>
+              <option value="m3_8gb">iPad Air (M3) — 8 GB RAM</option>
+              <option value="m4_8gb">iPad Air / Pro (M4) — 8 GB RAM</option>
+              <option value="m4_16gb">iPad Pro (M4, 1–2 TB) — 16 GB RAM</option>
+              <option value="m5_12gb">iPad Pro (M5, 256/512 GB) — 12 GB RAM</option>
+              <option value="m5_16gb">iPad Pro (M5, 1–2 TB) — 16 GB RAM</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="macos-select">macOS Version</label>
+            <select id="macos-select" name="macos">
+              <option value="catalina">macOS Catalina (10.15)</option>
+              <option value="bigSur">macOS Big Sur (11)</option>
+              <option value="monterey">macOS Monterey (12)</option>
+              <option value="ventura">macOS Ventura (13)</option>
+              <option value="sonoma">macOS Sonoma (14)</option>
+              <option value="sequoia">macOS Sequoia (15)</option>
+              <option value="tahoe">macOS Tahoe (26)</option>
+              <option value="goldenGate">macOS Golden Gate (27)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="spec-output" class="spec-sheet" aria-live="polite">
+          <div class="spec-sheet-header">
+            <h3 id="spec-title" class="spec-sheet-title">macOS Catalina (10.15) on iPad (A16)</h3>
+            <span id="spec-tier-badge" class="tier-tag tier-optimal">Recommended</span>
+          </div>
+
+          <dl id="spec-grid" class="spec-grid">
+            <div class="spec-item">
+              <dt>VM Memory (Ceiling)</dt>
+              <dd id="spec-ram">3072 MB (max 3584 MB)</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Virtual CPUs</dt>
+              <dd id="spec-vcpus">2 vCPUs</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Sparse Disk (QCOW2)</dt>
+              <dd id="spec-disk">48 GB</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Display &amp; Audio</dt>
+              <dd id="spec-display">1280x800 (Audio Off)</dd>
+            </div>
+            <div class="spec-item">
+              <dt>OpenCore / NIC</dt>
+              <dd id="spec-opencore">KVM-OpenCore v21 / e1000</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Apple Recovery Board ID</dt>
+              <dd id="spec-board">Mac-00BE6ED71E35EB86</dd>
+            </div>
+          </dl>
+
+          <div id="qemu-block-wrap" class="code-block-wrap">
+            <div class="code-block-bar">
+              <span>Generated QEMU Arguments (x86_64 TCG + q35)</span>
+              <button id="copy-qemu-btn" type="button" class="btn btn-secondary btn-compact">Copy args</button>
+            </div>
+            <pre id="qemu-args" class="code-block"></pre>
+          </div>
+
+          <div id="golden-gate-callout" class="note-callout note-callout-error hidden">
+            <strong>macOS 27 Golden Gate cannot run on iPadOS.</strong>
+            macOS 27 Golden Gate removed all Intel (<code>x86_64</code>) binaries and runs exclusively on Apple Silicon. Apple does not expose <code>Virtualization.framework</code> to iPadOS apps, and QEMU cannot emulate Apple Silicon SoC hardware (<code>iBoot</code>, <code>SEP</code>, <code>AppleInterruptController</code>). Select <strong>macOS Tahoe (26)</strong> or earlier to run via x86_64 TCG + JIT.
+          </div>
+
+          <p id="spec-note" class="note-callout"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="compatibility" class="doc-section" aria-labelledby="compat-heading">
+      <h2 id="compat-heading">macOS &amp; iPad Hardware Compatibility</h2>
+      <p class="section-desc">
+        Performance depends on staying under iPadOS Jetsam per-process memory limits and matching QEMU CPU flags to each macOS kernel.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>macOS Release</th>
+              <th>Version</th>
+              <th>iPad (A16, 6 GB)</th>
+              <th>M1–M4 (8 GB)</th>
+              <th>M1–M5 (12–16 GB)</th>
+              <th>QEMU CPU Model</th>
+              <th>Bootloader</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Catalina</strong></td>
+              <td>10.15</td>
+              <td class="cell-status-ok">Recommended (3 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Penryn</code></td>
+              <td>KVM-OpenCore v21</td>
+            </tr>
+            <tr>
+              <td><strong>Big Sur</strong></td>
+              <td>11</td>
+              <td class="cell-status-ok">Recommended (3 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Penryn</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Monterey</strong></td>
+              <td>12</td>
+              <td class="cell-status-ok">Recommended (3 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Penryn</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Ventura</strong></td>
+              <td>13</td>
+              <td class="cell-status-ok">Supported (3.5 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Haswell-noTSX</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Sonoma</strong></td>
+              <td>14</td>
+              <td class="cell-status-ok">Supported (3.5 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Supported</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Haswell-noTSX</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Sequoia</strong></td>
+              <td>15</td>
+              <td class="cell-status-warn">Heavy (3.5 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Supported</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Skylake-Client</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Tahoe</strong></td>
+              <td>26</td>
+              <td class="cell-status-warn">Heavy (3.5 GB, 2 vCPU)</td>
+              <td class="cell-status-ok">Supported</td>
+              <td class="cell-status-ok">Recommended</td>
+              <td><code>Skylake-Client</code></td>
+              <td>OSX-KVM OpenCore</td>
+            </tr>
+            <tr>
+              <td><strong>Golden Gate</strong></td>
+              <td>27</td>
+              <td class="cell-status-err">Unsupported</td>
+              <td class="cell-status-err">Unsupported</td>
+              <td class="cell-status-err">Unsupported</td>
+              <td>Apple Silicon Only</td>
+              <td>N/A</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="architecture" class="doc-section" aria-labelledby="arch-heading">
+      <h2 id="arch-heading">How MacPad Works</h2>
+      <p class="section-desc">
+        Everything required to stage a bootable macOS bundle and prepare on-device JIT runs inside the app without a Mac tethered at runtime.
+      </p>
+
+      <ul class="arch-list">
+        <li class="arch-item">
+          <span class="arch-label">OSRecoveryClient.swift</span>
+          <div class="arch-body">
+            <h3>Apple OS Recovery &amp; UDIF DMG Conversion</h3>
+            <p>
+              Downloads official <code>BaseSystem.dmg</code> and <code>BaseSystem.chunklist</code> directly from <code>osrecovery.apple.com</code>, validates every SHA-256 block against Apple's <code>CNKL</code> table, and stream-converts UDIF blocks (<code>raw</code>, <code>zero</code>, <code>ADC</code>, <code>zlib</code>, <code>LZFSE</code>) to a raw <code>.img</code> installer. Custom <code>.iso</code> / <code>.dmg</code> imports are also supported.
+            </p>
+          </div>
+        </li>
+        <li class="arch-item">
+          <span class="arch-label">UTMBundleBuilder.swift</span>
+          <div class="arch-body">
+            <h3>Sparse QCOW2 &amp; UTM v4 Assembly</h3>
+            <p>
+              Generates thin-provisioned QCOW2&nbsp;v3 system disks (allocating minimal flash until macOS installs), stages cached or custom OpenCore EFI images, and outputs ready-to-import <code>.utm</code> bundles targeting <code>x86_64</code> / <code>q35</code> with <code>vmware-svga</code> and emulated SLiRP networking.
+            </p>
+          </div>
+        </li>
+        <li class="arch-item">
+          <span class="arch-label">MacPadJITHelper.appex</span>
+          <div class="arch-body">
+            <h3>Built-in StikJIT &amp; StikDebug Handoff</h3>
+            <p>
+              Embeds <code>StikJIT.xcframework</code> in a classic <code>com.apple.ar.viewer</code> app extension discovered dynamically from <code>PlugIns</code> so SideStore/AltStore bundle-ID rewriting keeps working. Reports live <code>get-task-allow</code>, <code>CS_DEBUGGED</code>, <code>P_TRACED</code>, TXM status, <code>LocalDevVPN</code> (<code>10.7.0.1</code>) reachability, and triggers <code>stikdebug://enable-jit</code> for UTM's QEMU process.
+            </p>
+          </div>
+        </li>
+        <li class="arch-item">
+          <span class="arch-label">build-ipa.yml</span>
+          <div class="arch-body">
+            <h3>Zero-Cost Unsigned .ipa Compilation</h3>
+            <p>
+              GitHub Actions compiles <code>MacPad.xcodeproj</code> via XcodeGen on macOS runners, bundles <code>StikJIT.xcframework</code> and <code>MacPadJITHelper.appex</code>, and publishes an unsigned arm64 <code>MacPad.ipa</code> artifact for free.
+            </p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section id="install" class="doc-section" aria-labelledby="install-heading">
+      <h2 id="install-heading">Build &amp; Sideload Instructions</h2>
+      <p class="section-desc">
+        Download the compiled <code>.ipa</code> from GitHub Actions (free) or build locally on a Mac with Xcode 16+ and XcodeGen.
+      </p>
+
+      <ol class="install-steps">
+        <li>
+          <strong>Obtain MacPad.ipa:</strong> Open the
+          <a href="https://github.com/dokmenkaan-lab/MacPad/actions/workflows/build-ipa.yml">Build MacPad iPadOS IPA</a>
+          workflow on GitHub and download the <code>MacPad-IPA</code> artifact, or run the build script locally on macOS.
+        </li>
+        <li>
+          <strong>Sideload MacPad &amp; UTM:</strong> Install <code>MacPad.ipa</code> (and UTM v4+) with
+          SideStore, AltStore, or Sideloadly. Keep app extensions enabled so <code>MacPadJITHelper.appex</code> and the <code>get-task-allow</code> entitlement remain intact.
+        </li>
+        <li>
+          <strong>Import Pairing File &amp; Connect LocalDevVPN:</strong> Generate your iPad's
+          <code>pairingFile.plist</code> via SideStore / <code>idevicepair</code>, import it in MacPad's Built-in JIT tab, connect LocalDevVPN, and run <em>Prepare Device</em>.
+        </li>
+        <li>
+          <strong>Download macOS &amp; Build Bundle:</strong> Pick your iPad model (<strong>iPad A16</strong> or <strong>M1–M5</strong>) and a release from <strong>Catalina</strong> through <strong>Tahoe</strong>, then tap <em>Download macOS &amp; Set Up on iPad</em>.
+        </li>
+        <li>
+          <strong>Boot in UTM with JIT:</strong> Share the generated <code>.utm</code> bundle into UTM, tap <em>Enable JIT for UTM</em>, select OpenCore &rarr; <em>macOS Base System</em>, erase the QEMU disk as APFS (GUID Partition Map) in Disk Utility, and run the macOS installer.
+        </li>
+      </ol>
+
+      <div class="code-block-wrap">
+        <div class="code-block-bar">
+          <span>Local macOS Build Command</span>
+          <button id="copy-build-btn" type="button" class="btn btn-secondary btn-compact">Copy command</button>
+        </div>
+        <pre id="build-cmd" class="code-block">git clone https://github.com/dokmenkaan-lab/MacPad.git
+cd MacPad
+chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
+./scripts/build_ipa.sh</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <div class="footer-row">
+      <span>MacPad &mdash; Open-source iPadOS VM setup &amp; JIT helper</span>
+      <div class="footer-links">
+        <a href="https://github.com/dokmenkaan-lab/MacPad">Repository</a>
+        <a href="https://github.com/dokmenkaan-lab/MacPad/actions">GitHub Actions</a>
+        <a href="https://github.com/dokmenkaan-lab/MacPad/blob/main/README.md">README</a>
+        <a href="https://github.com/dokmenkaan-lab/MacPad/issues">Issues</a>
+      </div>
+    </div>
+    <p class="footer-note">
+      macOS and iPad are trademarks of Apple Inc. MacPad downloads official unmodified recovery assets directly from Apple servers onto the user's device.
+    </p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+name: Build MacPad iPadOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "Bundle identifier (extension uses <bundle_id>.JITHelper)"
+        required: false
+        default: "com.macpad.app"
+      stikjit_mode:
+        description: "StikJIT fetch mode (auto, download, or build)"
+        required: false
+        default: "auto"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select newest available Xcode
+        run: |
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Fetch StikJIT.xcframework
+        run: |
+          chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
+          ./scripts/fetch_stikjit.sh "${{ inputs.stikjit_mode || 'auto' }}"
+
+      - name: Build unsigned sideloadable IPA
+        id: build_ipa
+        env:
+          MACPAD_BUNDLE_ID: ${{ inputs.bundle_id || 'com.macpad.app' }}
+          STIKJIT_FETCH_MODE: ${{ inputs.stikjit_mode || 'auto' }}
+        run: |
+          if ! ./scripts/build_ipa.sh; then
+            echo "Retrying after rebuilding StikJIT.xcframework from source for current Xcode..."
+            ./scripts/fetch_stikjit.sh build
+            ./scripts/build_ipa.sh
+          fi
+
+      - name: Run unit tests on iPad Simulator (when available)
+        continue-on-error: true
+        run: |
+          SIM_ID=$(xcrun simctl list devices available | grep -m1 "iPad" | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/' || true)
+          if [ -n "$SIM_ID" ]; then
+            xcodebuild test \
+              -project MacPad.xcodeproj \
+              -scheme MacPad \
+              -destination "platform=iOS Simulator,id=$SIM_ID" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            echo "No iPad simulator found on runner; skipping simulator tests."
+          fi
+
+      - name: Upload MacPad.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacPad-IPA
+          path: |
+            dist/MacPad.ipa
+            dist/MacPad.ipa.sha256
+          if-no-files-found: error

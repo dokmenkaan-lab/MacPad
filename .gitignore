@@ -1,0 +1,22 @@
+# Build & packaging outputs
+build/
+dist/
+*.xcarchive
+*.ipa
+*.sha256
+
+# Generated Xcode project & fetched third-party binary frameworks
+MacPad.xcodeproj/
+Frameworks/
+
+# macOS / Xcode / SwiftPM artifacts
+.DS_Store
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Python cache
+__pycache__/
+*.pyc

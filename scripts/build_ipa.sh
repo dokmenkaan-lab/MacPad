@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="$ROOT_DIR/build"
+DIST_DIR="$ROOT_DIR/dist"
+ARCHIVE_PATH="$BUILD_DIR/MacPad.xcarchive"
+IPA_PATH="$DIST_DIR/MacPad.ipa"
+BUNDLE_ID="${MACPAD_BUNDLE_ID:-com.macpad.app}"
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "ERROR: build_ipa.sh must run on macOS with Xcode installed." >&2
+  exit 1
+fi
+
+for cmd in xcodegen xcodebuild zip unzip python3; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "ERROR: Missing required tool '$cmd'." >&2
+    exit 1
+  fi
+done
+
+"$ROOT_DIR/scripts/fetch_stikjit.sh" "${STIKJIT_FETCH_MODE:-auto}"
+
+pushd "$ROOT_DIR" >/dev/null
+
+echo "[build_ipa] Generating Xcode project via XcodeGen..."
+xcodegen generate
+
+rm -rf "$BUILD_DIR" "$DIST_DIR"
+mkdir -p "$BUILD_DIR" "$DIST_DIR"
+
+echo "[build_ipa] Archiving MacPad for generic/platform=iOS (unsigned for sideloading)..."
+xcodebuild archive \
+  -project "$ROOT_DIR/MacPad.xcodeproj" \
+  -scheme MacPad \
+  -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -archivePath "$ARCHIVE_PATH" \
+  MACPAD_BUNDLE_ID="$BUNDLE_ID" \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" \
+  AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+APP_PATH="$ARCHIVE_PATH/Products/Applications/MacPad.app"
+if [[ ! -d "$APP_PATH" ]]; then
+  echo "ERROR: Archive succeeded but MacPad.app not found at $APP_PATH" >&2
+  exit 1
+fi
+
+if [[ ! -d "$APP_PATH/PlugIns/MacPadJITHelper.appex" ]]; then
+  echo "ERROR: Missing MacPadJITHelper.appex inside MacPad.app/PlugIns" >&2
+  exit 1
+fi
+
+if [[ ! -d "$APP_PATH/Frameworks/StikJIT.framework" ]]; then
+  echo "ERROR: Missing StikJIT.framework inside MacPad.app/Frameworks" >&2
+  exit 1
+fi
+
+echo "[build_ipa] Packaging $IPA_PATH..."
+PAYLOAD_DIR="$BUILD_DIR/Payload"
+rm -rf "$PAYLOAD_DIR"
+mkdir -p "$PAYLOAD_DIR"
+cp -R "$APP_PATH" "$PAYLOAD_DIR/MacPad.app"
+
+pushd "$BUILD_DIR" >/dev/null
+zip -qry "$IPA_PATH" Payload
+popd >/dev/null
+
+echo "[build_ipa] Verifying IPA contents..."
+unzip -l "$IPA_PATH" | grep -E "MacPadJITHelper.appex|StikJIT.framework|Info.plist" | head -n 20
+shasum -a 256 "$IPA_PATH" > "$IPA_PATH.sha256"
+
+echo "[build_ipa] Done: $IPA_PATH"
+popd >/dev/null
