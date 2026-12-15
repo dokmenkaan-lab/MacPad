@@ -48,7 +48,7 @@ jobs:
           fi
           xcodegen --version
 
-      - name: Fetch StikJIT.xcframework
+      - name: Fetch StikJIT.framework
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -63,7 +63,7 @@ jobs:
           STIKJIT_FETCH_MODE: ${{ inputs.stikjit_mode || 'build' }}
         run: |
           if ! ./scripts/build_ipa.sh; then
-            echo "Retrying after rebuilding StikJIT.xcframework from source for current Xcode..."
+            echo "Retrying after rebuilding StikJIT.framework from source for current Xcode..."
             ./scripts/fetch_stikjit.sh build
             ./scripts/build_ipa.sh
           fi

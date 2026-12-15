@@ -3,13 +3,13 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRAMEWORKS_DIR="$ROOT_DIR/Frameworks"
-OUT_XCFRAMEWORK="$FRAMEWORKS_DIR/StikJIT.xcframework"
+OUT_FRAMEWORK="$FRAMEWORKS_DIR/StikJIT.framework"
 MODE="${1:-auto}" # auto | download | build
 
 mkdir -p "$FRAMEWORKS_DIR"
 
 build_from_source() {
-  echo "[fetch_stikjit] Building StikJIT.xcframework from source..."
+  echo "[fetch_stikjit] Building StikJIT.framework from source..."
   local tmp_dir
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "$tmp_dir"' RETURN
@@ -32,13 +32,11 @@ build_from_source() {
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO
 
-  rm -rf "$OUT_XCFRAMEWORK"
-  xcodebuild -create-xcframework \
-    -framework "$tmp_dir/StikJIT.xcarchive/Products/Library/Frameworks/StikJIT.framework" \
-    -output "$OUT_XCFRAMEWORK"
-  find "$OUT_XCFRAMEWORK" -name '*.swiftinterface' -delete
+  rm -rf "$OUT_FRAMEWORK"
+  cp -R "$tmp_dir/StikJIT.xcarchive/Products/Library/Frameworks/StikJIT.framework" "$OUT_FRAMEWORK"
+  find "$OUT_FRAMEWORK" -name '*.swiftinterface' -delete
   popd >/dev/null
-  echo "[fetch_stikjit] Built $OUT_XCFRAMEWORK from source."
+  echo "[fetch_stikjit] Built $OUT_FRAMEWORK from source."
 }
 
 download_release() {
@@ -73,15 +71,15 @@ for asset in data.get("assets", []):
   unzip -q "$tmp_dir/StikJIT.xcframework.zip" -d "$tmp_dir/unpacked"
 
   local extracted
-  extracted="$(find "$tmp_dir/unpacked" -maxdepth 3 -name 'StikJIT.xcframework' -type d | head -n 1)"
+  extracted="$(find "$tmp_dir/unpacked" -path '*ios-arm64/StikJIT.framework' -type d | head -n 1)"
   if [[ -z "$extracted" ]]; then
-    echo "[fetch_stikjit] StikJIT.xcframework not found inside archive." >&2
+    echo "[fetch_stikjit] ios-arm64/StikJIT.framework not found inside archive." >&2
     return 1
   fi
 
-  rm -rf "$OUT_XCFRAMEWORK"
-  cp -R "$extracted" "$OUT_XCFRAMEWORK"
-  echo "[fetch_stikjit] Installed $OUT_XCFRAMEWORK"
+  rm -rf "$OUT_FRAMEWORK"
+  cp -R "$extracted" "$OUT_FRAMEWORK"
+  echo "[fetch_stikjit] Installed $OUT_FRAMEWORK"
 }
 
 if [[ "$MODE" == "build" ]]; then
@@ -89,14 +87,14 @@ if [[ "$MODE" == "build" ]]; then
 elif [[ "$MODE" == "download" ]]; then
   download_release
 else
-  if [[ -d "$OUT_XCFRAMEWORK" ]]; then
-    echo "[fetch_stikjit] Reusing existing $OUT_XCFRAMEWORK"
+  if [[ -d "$OUT_FRAMEWORK" ]]; then
+    echo "[fetch_stikjit] Reusing existing $OUT_FRAMEWORK"
   else
     download_release || build_from_source
   fi
 fi
 
-if [[ ! -d "$OUT_XCFRAMEWORK" ]]; then
-  echo "ERROR: Failed to stage $OUT_XCFRAMEWORK" >&2
+if [[ ! -d "$OUT_FRAMEWORK" ]]; then
+  echo "ERROR: Failed to stage $OUT_FRAMEWORK" >&2
   exit 1
 fi

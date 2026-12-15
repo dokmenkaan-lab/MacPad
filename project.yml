@@ -47,7 +47,7 @@ targets:
         embed: true
       - sdk: Security.framework
       - sdk: libz.tbd
-      - framework: Frameworks/StikJIT.xcframework
+      - framework: Frameworks/StikJIT.framework
         embed: true
         link: false
         codeSign: true
@@ -78,7 +78,7 @@ targets:
           - "$(inherited)"
           - "$(PROJECT_DIR)/Frameworks"
     dependencies:
-      - framework: Frameworks/StikJIT.xcframework
+      - framework: Frameworks/StikJIT.framework
         embed: false
         link: true
 
