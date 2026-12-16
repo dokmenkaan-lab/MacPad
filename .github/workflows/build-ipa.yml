@@ -48,10 +48,36 @@ jobs:
 
       - name: Install build dependencies (XcodeGen, Meson, Ninja, pkg-config)
         run: |
-          brew install xcodegen meson ninja pkg-config || true
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+            rm -rf /tmp/xcodegen-dist && mkdir -p /tmp/xcodegen-dist
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+            sudo mkdir -p /usr/local/bin /usr/local/share
+            sudo /tmp/xcodegen-dist/xcodegen/install.sh /usr/local
+          fi
+
+          python3 -m venv "$HOME/build-venv"
+          "$HOME/build-venv/bin/pip" install --quiet --upgrade pip || true
+          "$HOME/build-venv/bin/pip" install --quiet meson ninja packaging tomli distlib
+          echo "$HOME/build-venv/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/build-venv/bin:$PATH"
+
+          if ! command -v pkg-config >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/pkgconf.tar.xz https://distfiles.ariadne.space/pkgconf/pkgconf-2.3.0.tar.xz
+            rm -rf /tmp/pkgconf-src && mkdir -p /tmp/pkgconf-src
+            tar -xJf /tmp/pkgconf.tar.xz -C /tmp/pkgconf-src --strip-components=1
+            pushd /tmp/pkgconf-src >/dev/null
+            ./configure --prefix="$HOME/build-venv" --disable-shared >/dev/null
+            make -j"$(sysctl -n hw.ncpu)" >/dev/null
+            make install >/dev/null
+            ln -sf "$HOME/build-venv/bin/pkgconf" "$HOME/build-venv/bin/pkg-config"
+            popd >/dev/null
+          fi
+
           xcodegen --version
           meson --version
           ninja --version
+          pkg-config --version
 
       - name: Cache iOS static dependency prefix
         uses: actions/cache@v4
