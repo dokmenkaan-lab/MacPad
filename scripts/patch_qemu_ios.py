@@ -154,6 +154,23 @@ def patch_os_posix(qemu_dir: Path) -> None:
     patch_file(os_posix, "os_daemonize iOS fork guard end", old_end, new_end)
 
 
+def patch_file_posix(qemu_dir: Path) -> None:
+    file_posix = qemu_dir / "block" / "file-posix.c"
+    old_hdr = """#if defined(__APPLE__) && (__MACH__)
+#include <sys/ioctl.h>
+#if defined(HAVE_HOST_BLOCK_DEVICE)
+#include <paths.h>
+#include <sys/param.h>
+#include <sys/mount.h>"""
+    new_hdr = """#if defined(__APPLE__) && (__MACH__)
+#include <sys/ioctl.h>
+#include <sys/param.h>
+#include <sys/mount.h>
+#if defined(HAVE_HOST_BLOCK_DEVICE)
+#include <paths.h>"""
+    patch_file(file_posix, "file-posix iOS sys/mount.h include", old_hdr, new_hdr)
+
+
 def patch_rcu(qemu_dir: Path) -> None:
     rcu = qemu_dir / "util" / "rcu.c"
     old = """static void __attribute__((__constructor__)) rcu_init(void)
@@ -271,6 +288,8 @@ static int alloc_code_gen_buffer_splitwx_vmremap(size_t size, Error **errp)
 
 typedef bool (*macpad_jit_acquire_fn)(size_t, void **, void **, size_t *);
 static macpad_jit_acquire_fn g_macpad_jit_acquire_fn = NULL;
+
+void macpad_qemu_set_jit_acquire_fn(macpad_jit_acquire_fn fn);
 
 __attribute__((visibility("default")))
 void macpad_qemu_set_jit_acquire_fn(macpad_jit_acquire_fn fn)
@@ -480,6 +499,10 @@ endif"""
     emulators += {exe['name']: emulator}"""
     patch_file(meson_build, "build MacPadQEMU as shared_library instead of executable", old_exe, new_exe)
 
+    old_strchrnul = "config_host_data.set('HAVE_STRCHRNUL', cc.has_function('strchrnul'))"
+    new_strchrnul = "config_host_data.set('HAVE_STRCHRNUL', host_os != 'darwin' and cc.has_function('strchrnul'))"
+    patch_file(meson_build, "disable weak iOS 18.4 strchrnul on darwin", old_strchrnul, new_strchrnul)
+
 
 def main() -> None:
     if len(sys.argv) != 2:
@@ -495,6 +518,7 @@ def main() -> None:
     patch_coroutine_ucontext(qemu_dir)
     patch_char_pty(qemu_dir)
     patch_os_posix(qemu_dir)
+    patch_file_posix(qemu_dir)
     patch_rcu(qemu_dir)
     patch_main(qemu_dir)
     patch_tcg_region(qemu_dir)
