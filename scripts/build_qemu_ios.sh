@@ -188,7 +188,6 @@ if [[ ! -f "$PREFIX/lib/libglib-2.0.a" ]]; then
     -Dintrospection=disabled \
     -Dnls=disabled \
     -Dforce_posix_threads=true \
-    -Dpcre2:jit=disabled \
     -Dpcre2:test=false \
     -Dpcre2:grep=false
   ninja -C "$BUILD_TMP/glib-build" -j"$NCPU"
