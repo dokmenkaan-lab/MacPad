@@ -269,8 +269,9 @@ if [[ -z "$DYLIB_PATH" || ! -f "$DYLIB_PATH" ]]; then
 fi
 
 echo "[build_qemu_ios] Verifying MacPadQEMU exported symbols..."
+EXPORTED_SYMS="$("$IOS_NM" -gU "$DYLIB_PATH")"
 for sym in _macpad_qemu_run _macpad_qemu_set_jit_acquire_fn; do
-  if ! "$IOS_NM" -gU "$DYLIB_PATH" | grep -q "$sym"; then
+  if ! grep -Fq "$sym" <<< "$EXPORTED_SYMS"; then
     echo "ERROR: $sym symbol missing from $DYLIB_PATH" >&2
     exit 1
   fi

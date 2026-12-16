@@ -81,7 +81,8 @@ zip -qry "$IPA_PATH" Payload
 popd >/dev/null
 
 echo "[build_ipa] Verifying IPA contents..."
-unzip -l "$IPA_PATH" | grep -E "MacPadJITHelper.appex|StikJIT.framework|MacPadQEMU.framework|edk2-x86_64-code.fd|Info.plist" | head -n 30
+IPA_LISTING="$(unzip -l "$IPA_PATH" | grep -E "MacPadJITHelper.appex|StikJIT.framework|MacPadQEMU.framework|edk2-x86_64-code.fd|Info.plist" || true)"
+printf '%s\n' "$IPA_LISTING" | sed -n '1,30p'
 shasum -a 256 "$IPA_PATH" > "$IPA_PATH.sha256"
 
 echo "[build_ipa] Done: $IPA_PATH"
