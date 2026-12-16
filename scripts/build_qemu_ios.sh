@@ -241,6 +241,7 @@ PKG_CONFIG="pkg-config" \
   --target-list=x86_64-softmmu \
   --without-default-features \
   --enable-tcg \
+  --enable-pixman \
   --enable-slirp \
   --enable-vnc \
   --disable-iconv \
