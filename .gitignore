@@ -5,9 +5,11 @@ dist/
 *.ipa
 *.sha256
 
-# Generated Xcode project & fetched third-party binary frameworks
+# Generated Xcode project, cross-compiled vendor deps & staged firmware/frameworks
 MacPad.xcodeproj/
 Frameworks/
+Vendor/
+MacPad/Resources/QEMUBios/
 
 # macOS / Xcode / SwiftPM artifacts
 .DS_Store

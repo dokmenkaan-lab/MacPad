@@ -21,7 +21,7 @@ enum JITMethod: String, Codable, CaseIterable, Identifiable {
         case .builtInStikJIT:
             return "Uses MacPad's embedded StikJIT helper extension directly on-device."
         case .stikDebug:
-            return "Hands off via stikdebug:// URL scheme to the StikDebug app."
+            return "Hands off via stikdebug:// URL scheme to the StikDebug app for MacPad."
         case .waitForDebugger:
             return "Compatibility mode for external LLDB / Xcode / AltJIT / SideStore."
         }
@@ -42,9 +42,9 @@ final class JITCoordinator: ObservableObject {
         }
     }
 
-    @Published var utmBundleIdentifier: String {
+    @Published var jitPoolSizeMB: Int {
         didSet {
-            UserDefaults.standard.set(utmBundleIdentifier, forKey: Self.utmBundleDefaultsKey)
+            UserDefaults.standard.set(jitPoolSizeMB, forKey: Self.jitPoolSizeDefaultsKey)
         }
     }
 
@@ -54,7 +54,8 @@ final class JITCoordinator: ObservableObject {
     @Published private(set) var isRunningInLiveContainer: Bool = false
     @Published private(set) var helperBundleIdentifier: String?
     @Published private(set) var isStikDebugInstalled: Bool = false
-    @Published private(set) var isUTMInstalled: Bool = false
+    @Published private(set) var isQEMUEngineAvailable: Bool = false
+    @Published private(set) var preparedJITPoolMB: Int = 0
     @Published private(set) var pairingFilePresent: Bool = false
     @Published private(set) var pairingFilename: String = "Not imported"
     @Published private(set) var txmStatus: TXMPresence = .unknown
@@ -71,7 +72,7 @@ final class JITCoordinator: ObservableObject {
 
     private static let methodDefaultsKey = "macpad.jit.method"
     private static let forceScriptDefaultsKey = "macpad.jit.forceScript"
-    private static let utmBundleDefaultsKey = "macpad.jit.utmBundleID"
+    private static let jitPoolSizeDefaultsKey = "macpad.jit.poolSizeMB"
 
     init() {
         let savedMethodRaw = UserDefaults.standard.string(forKey: Self.methodDefaultsKey)
@@ -89,7 +90,22 @@ final class JITCoordinator: ObservableObject {
         }
 
         self.forceScript = UserDefaults.standard.bool(forKey: Self.forceScriptDefaultsKey)
-        self.utmBundleIdentifier = UserDefaults.standard.string(forKey: Self.utmBundleDefaultsKey) ?? "com.utmapp.UTM"
+
+        let savedPool = UserDefaults.standard.integer(forKey: Self.jitPoolSizeDefaultsKey)
+        if savedPool >= 64 {
+            self.jitPoolSizeMB = savedPool
+        } else {
+            let ramGB = max(4, Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0).rounded()))
+            switch ramGB {
+            case ...6:
+                self.jitPoolSizeMB = 256
+            case 7...9:
+                self.jitPoolSizeMB = 384
+            default:
+                self.jitPoolSizeMB = 512
+            }
+        }
+
         refreshDiagnostics()
     }
 
@@ -106,12 +122,11 @@ final class JITCoordinator: ObservableObject {
         isDebuggerAttached = MacPadIsDebuggerAttached()
         isRunningInLiveContainer = getenv("LC_HOME_PATH") != nil
         helperBundleIdentifier = MacPadDiscoverJITHelperIdentifier()
+        isQEMUEngineAvailable = MacPadIsQEMUFrameworkAvailable()
+        preparedJITPoolMB = Int(MacPadGetPreparedJITPoolBytes() / 1_048_576)
 
         if let stikURL = URL(string: "stikdebug://") {
             isStikDebugInstalled = UIApplication.shared.canOpenURL(stikURL)
-        }
-        if let utmURL = URL(string: "utm://") {
-            isUTMInstalled = UIApplication.shared.canOpenURL(utmURL)
         }
 
         let exists = FileManager.default.isReadableFile(atPath: pairingFileURL.path)
@@ -179,6 +194,34 @@ final class JITCoordinator: ObservableObject {
         return components.url
     }
 
+    func ensureJITPoolReady(requestedMB: Int) -> Bool {
+        isCSDebugged = MacPadIsCSDebugged()
+        isDebuggerAttached = MacPadIsDebuggerAttached()
+
+        let existingBytes = MacPadGetPreparedJITPoolBytes()
+        if existingBytes > 0 {
+            preparedJITPoolMB = Int(existingBytes / 1_048_576)
+            return true
+        }
+
+        guard isCSDebugged else {
+            return false
+        }
+
+        let targetMB = max(64, min(512, requestedMB))
+        let targetBytes = size_t(targetMB) * 1_048_576
+        let useTXM = (txmStatus == .present || forceScript) && isDebuggerAttached
+
+        let ok = MacPadPrepareSplitWXJITPool(targetBytes, useTXM)
+        preparedJITPoolMB = Int(MacPadGetPreparedJITPoolBytes() / 1_048_576)
+        if ok {
+            appendLog("Prepared split-W^X QEMU JIT pool (\(preparedJITPoolMB) MB).")
+        } else {
+            appendLog("Could not prepare split-W^X QEMU JIT pool (TXM=\(txmStatus.rawValue), P_TRACED=\(isDebuggerAttached)).")
+        }
+        return ok
+    }
+
     func prepareDevice() async {
         guard validateBuiltInPrerequisites() else { return }
         guard let pairingData = try? Data(contentsOf: pairingFileURL) else {
@@ -224,8 +267,11 @@ final class JITCoordinator: ObservableObject {
 
         if MacPadIsCSDebugged() {
             isCSDebugged = true
+            let poolReady = ensureJITPoolReady(requestedMB: jitPoolSizeMB)
             readinessState = .ready
-            readinessDetail = "JIT is already active (CS_DEBUGGED)."
+            readinessDetail = poolReady
+                ? "JIT active (CS_DEBUGGED) with \(preparedJITPoolMB) MB split-W^X pool ready."
+                : "JIT is active (CS_DEBUGGED)."
             appendLog(readinessDetail)
             return
         }
@@ -247,6 +293,9 @@ final class JITCoordinator: ObservableObject {
             let active = await waitForCSDebugged(timeoutSeconds: 15)
             isBusy = false
             isCSDebugged = active
+            if active {
+                _ = ensureJITPoolReady(requestedMB: jitPoolSizeMB)
+            }
             readinessState = active ? .ready : .preparationFailed
             readinessDetail = active
                 ? "External debugger attached and CS_DEBUGGED active."
@@ -255,29 +304,12 @@ final class JITCoordinator: ObservableObject {
         }
     }
 
-    func enableJITForUTM() async {
-        let trimmed = utmBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            appendLog("UTM bundle identifier is empty.")
-            return
-        }
-
-        guard let url = buildStikDebugURL(targetBundleID: trimmed, targetPID: nil) else {
-            appendLog("Could not construct StikDebug request URL for \(trimmed).")
-            return
-        }
-        appendLog("Requesting JIT for UTM (\(trimmed)) via StikDebug...")
-        let opened = await UIApplication.shared.open(url)
-        if !opened {
-            appendLog("Could not open stikdebug://. Ensure StikDebug is installed, or enable JIT for UTM manually.")
-        }
-    }
-
     func resetCachedDDI() async {
         guard let helperID = helperBundleIdentifier else {
             appendLog("MacPadJITHelper extension is missing from this IPA.")
             return
         }
+
         isBusy = true
         defer { isBusy = false }
 
@@ -325,10 +357,15 @@ final class JITCoordinator: ObservableObject {
         async let helperTask: JITHelperResponse = invokeHelper(request: request)
         let sawDebugged = await waitForCSDebugged(timeoutSeconds: 15)
 
-        if sawDebugged && MacPadIsDebuggerAttached() && (txmStatus == .present || forceScript) {
-            appendLog("Debugger attached (CS_DEBUGGED + P_TRACED). Executing universal TXM JIT region protocol...")
-            let passed = MacPadRunUniversalJITSelfTest()
-            appendLog(passed ? "Universal JIT region self-test passed." : "Universal JIT region self-test completed.")
+        if sawDebugged && MacPadIsDebuggerAttached() {
+            let useTXM = (txmStatus == .present || forceScript)
+            let poolBytes = size_t(max(64, min(512, jitPoolSizeMB))) * 1_048_576
+            appendLog("Debugger attached (CS_DEBUGGED + P_TRACED). Preparing \(jitPoolSizeMB) MB split-W^X QEMU JIT pool (TXM=\(useTXM))...")
+            let prepared = MacPadPrepareSplitWXJITPool(poolBytes, useTXM)
+            preparedJITPoolMB = Int(MacPadGetPreparedJITPoolBytes() / 1_048_576)
+            appendLog(prepared
+                ? "Split-W^X QEMU JIT pool ready (\(preparedJITPoolMB) MB)."
+                : "Split-W^X pool allocation returned false; falling back to standard JIT region.")
         }
 
         do {
@@ -337,10 +374,13 @@ final class JITCoordinator: ObservableObject {
             response.logs.forEach { appendLog($0) }
             isCSDebugged = MacPadIsCSDebugged()
             isDebuggerAttached = MacPadIsDebuggerAttached()
+            preparedJITPoolMB = Int(MacPadGetPreparedJITPoolBytes() / 1_048_576)
 
             if response.success && isCSDebugged {
                 readinessState = .ready
-                readinessDetail = "Built-in StikJIT succeeded. JIT is active for this session."
+                readinessDetail = preparedJITPoolMB > 0
+                    ? "Built-in StikJIT succeeded. \(preparedJITPoolMB) MB JIT pool active."
+                    : "Built-in StikJIT succeeded. JIT is active for this session."
             } else {
                 readinessState = response.readinessKind == .unknown ? .preparationFailed : response.readinessKind
                 readinessDetail = response.message

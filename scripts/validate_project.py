@@ -8,6 +8,7 @@ and binary formats (QCOW2 v3, Apple CNKL chunklist, UDIF koly/mish/zlib).
 import json
 import os
 import plistlib
+import py_compile
 import re
 import struct
 import sys
@@ -48,8 +49,9 @@ def check_plists() -> None:
             f"Missing HTTP ATS exception for {domain}"
         )
     queries = set(info.get("LSApplicationQueriesSchemes", []))
-    for scheme in ("stikdebug", "utm"):
+    for scheme in ("stikdebug", "localdevvpn"):
         assert scheme in queries, f"Missing LSApplicationQueriesSchemes entry: {scheme}"
+    assert "utm" not in queries, "Forbidden utm scheme found in LSApplicationQueriesSchemes"
     assert "_remotepairing._tcp" in info.get("NSBonjourServices", []), "Missing _remotepairing._tcp"
 
     with open(ent_path, "rb") as f:
@@ -106,11 +108,19 @@ def check_yaml_and_project_paths() -> None:
     except ImportError:
         for req in ("name: MacPad", "MacPad:", "MacPadJITHelper:", "MacPadTests:", "schemes:"):
             assert req in project_text, f"Missing {req} in project.yml"
-        for req in ("runs-on:", "xcodegen", "fetch_stikjit.sh", "build_ipa.sh"):
+        for req in ("runs-on:", "xcodegen", "fetch_stikjit.sh", "build_qemu_ios.sh", "build_ipa.sh"):
             assert req in workflow_text, f"Missing {req} in build-ipa.yml"
 
     expected_paths = [
         "MacPad",
+        "MacPad/Engine",
+        "MacPad/Engine/QEMURuntimeBridge.h",
+        "MacPad/Engine/QEMURuntimeBridge.c",
+        "MacPad/Engine/QEMUEngine.swift",
+        "MacPad/Engine/RFBClient.swift",
+        "MacPad/Engine/QMPClient.swift",
+        "MacPad/Services/MacPadVMBuilder.swift",
+        "MacPad/Views/VMConsoleView.swift",
         "MacPad/Resources/Info.plist",
         "MacPad/Resources/MacPad.entitlements",
         "MacPad/JIT/MacPad-Bridging-Header.h",
@@ -119,10 +129,16 @@ def check_yaml_and_project_paths() -> None:
         "MacPadJITHelper/Info.plist",
         "MacPadJITHelper/MacPadJITHelper.entitlements",
         "MacPadTests",
+        "scripts/patch_qemu_ios.py",
+        "scripts/build_qemu_ios.sh",
+        "docs/index.html",
     ]
     for rel in expected_paths:
         assert (ROOT / rel).exists(), f"Path referenced in project.yml does not exist: {rel}"
 
+    assert "MacPadQEMU.framework" in project_text, "Missing MacPadQEMU.framework in project.yml"
+    assert "QEMUBios" in project_text, "Missing QEMUBios resource folder in project.yml"
+    assert "build_qemu_ios.sh" in workflow_text, "Missing build_qemu_ios.sh step in build-ipa.yml"
     assert "embed: true" in project_text and "link: false" in project_text
     assert "embed: false" in project_text and "link: true" in project_text
     assert "@executable_path/../../Frameworks" in project_text
@@ -210,10 +226,14 @@ def strip_comments_and_strings(src: str) -> str:
 
 def check_sources() -> None:
     exts = {".swift", ".c", ".h", ".m"}
+    skip_dirs = {".git", "Vendor", "build", "dist", "Frameworks"}
     files = [
         p
         for p in sorted(ROOT.rglob("*"))
-        if p.is_file() and p.suffix in exts and not p.name.startswith(".")
+        if p.is_file()
+        and p.suffix in exts
+        and not p.name.startswith(".")
+        and not any(part in skip_dirs for part in p.relative_to(ROOT).parts)
     ]
     assert len(files) >= 24, f"Expected at least 24 source files, found {len(files)}"
 
@@ -352,11 +372,42 @@ def test_binary_formats() -> None:
     ok("Verified QCOW2 v3, CNKL chunklist, and UDIF koly/mish/zlib binary invariants")
 
 
+def check_zero_utm() -> None:
+    forbidden_re = re.compile(r"(utmapp|utm://|\.utm|\butm\b)", re.IGNORECASE)
+    skip_dirs = {".git", "Vendor", "build", "dist", "Frameworks"}
+    text_exts = {
+        ".swift", ".c", ".h", ".m", ".py", ".sh", ".yml", ".yaml",
+        ".plist", ".entitlements", ".html", ".css", ".js", ".md", ".json", ".svg",
+    }
+    offenders = []
+    for path in sorted(ROOT.rglob("*")):
+        if not path.is_file():
+            continue
+        rel_parts = path.relative_to(ROOT).parts
+        if any(part in skip_dirs for part in rel_parts):
+            continue
+        if path.resolve() == Path(__file__).resolve():
+            continue
+        if path.suffix not in text_exts:
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if forbidden_re.search(line):
+                offenders.append(f"{path.relative_to(ROOT)}:{lineno}: {line.strip()}")
+
+    if offenders:
+        fail("Forbidden UTM reference(s) found:\n  " + "\n  ".join(offenders[:20]))
+
+    py_compile.compile(str(ROOT / "scripts" / "patch_qemu_ios.py"), doraise=True)
+    ok("Verified zero UTM code/references across project and valid patch_qemu_ios.py syntax")
+
+
 def main() -> None:
     check_plists()
     check_json_assets()
     check_yaml_and_project_paths()
     check_sources()
+    check_zero_utm()
     test_binary_formats()
     print("\nALL MACPAD VALIDATION CHECKS PASSED.")
 

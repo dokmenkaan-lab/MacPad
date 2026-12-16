@@ -10,22 +10,22 @@ struct SetupGuideView: View {
 
                 guideStepCard(
                     number: 1,
-                    title: "Build the Unsigned Sideloadable .ipa",
+                    title: "Download or Build Standalone MacPad.ipa",
                     icon: "hammer.fill",
                     bullets: [
-                        "Push this repository to GitHub and trigger the included 'Build MacPad IPA' workflow (.github/workflows/build-ipa.yml) on macOS, or run ./scripts/build_ipa.sh locally on a Mac with Xcode 16+ and XcodeGen.",
-                        "The build script fetches StikJIT.xcframework, compiles MacPad + MacPadJITHelper.appex, embeds StikJIT in MacPad.app/Frameworks, and outputs dist/MacPad.ipa."
+                        "Download the latest compiled MacPad.ipa directly from GitHub Releases, or build locally on macOS with ./scripts/build_ipa.sh.",
+                        "MacPad bundles upstream QEMU 9.2.2 (MacPadQEMU.framework), UEFI OVMF firmware, and MacPadJITHelper.appex inside one self-contained app."
                     ]
                 )
 
                 guideStepCard(
                     number: 2,
-                    title: "Sideload MacPad & UTM with JIT Entitlements",
+                    title: "Sideload MacPad with JIT Entitlements",
                     icon: "arrow.down.app.fill",
                     bullets: [
-                        "Install MacPad.ipa (and UTM v4+ if not already installed) using SideStore, AltStore, or Sideloadly.",
-                        "Ensure 'Keep App Extensions' / 'Use Main Profile' is enabled so MacPadJITHelper.appex is signed and preserved alongside get-task-allow.",
-                        "Avoid running MacPad inside LiveContainer if you want Built-in StikJIT, because LiveContainer disables embedded helper extensions (use StikDebug instead)."
+                        "Install MacPad.ipa on your iPad using SideStore, AltStore, or Sideloadly.",
+                        "Keep 'App Extensions' / 'Main Profile' enabled so MacPadJITHelper.appex is signed alongside get-task-allow.",
+                        "Avoid LiveContainer if you want Built-in StikJIT, because LiveContainer disables embedded helper extensions (use StikDebug instead)."
                     ]
                 )
 
@@ -34,31 +34,30 @@ struct SetupGuideView: View {
                     title: "Import Pairing File & Connect LocalDevVPN",
                     icon: "bolt.shield.fill",
                     bullets: [
-                        "Generate a pairing file for your iPad using SideStore, idevicepair, or JitterbugPair, then import pairingFile.plist in the Built-in JIT tab.",
-                        "Connect LocalDevVPN (or StosVPN) so the 10.7.0.1 loopback interface is active.",
-                        "Tap 'Prepare Device' once after rebooting or updating iPadOS to mount the Developer Disk Image (DDI)."
+                        "Generate your iPad's pairingFile.plist via SideStore, idevicepair, or JitterbugPair and import it in the Built-in JIT tab.",
+                        "Connect LocalDevVPN (10.7.0.1 loopback) and tap 'Prepare Device' once after rebooting or updating iPadOS."
                     ]
                 )
 
                 guideStepCard(
                     number: 4,
-                    title: "Download macOS & Auto-Tune iPad Specs",
+                    title: "Download macOS & Apply Recommended iPad Specs",
                     icon: "macwindow.on.rectangle",
                     bullets: [
                         "Pick any supported release from macOS Catalina (10.15) up to macOS Tahoe (26) in the macOS Catalog.",
-                        "Choose your iPad model (iPad A16 6 GB, or M1–M5 8–16 GB) and let MacPad apply Jetsam-safe RAM, vCPU, NIC, and OpenCore settings.",
-                        "Tap 'Download macOS & Set Up on iPad' (downloads official BaseSystem.dmg from osrecovery.apple.com, verifies Apple CNKL SHA-256 chunklist, converts UDIF DMG to raw IMG, attaches OpenCore, creates a sparse QCOW2 disk, and writes config.plist)."
+                        "Select your iPad profile (iPad A16 6 GB or M1–M5 8–16 GB) so MacPad configures Jetsam-safe RAM, vCPUs, CPU flags, and sparse QCOW2 storage.",
+                        "Tap 'Download macOS & Set Up on iPad' (downloads BaseSystem.dmg from osrecovery.apple.com, verifies Apple CNKL SHA-256 chunks, converts UDIF DMG to raw IMG, and stages OpenCore + OVMF NVRAM)."
                     ]
                 )
 
                 guideStepCard(
                     number: 5,
-                    title: "Export .utm to UTM, Enable JIT & Install macOS",
+                    title: "Enable Built-in JIT & Boot macOS Inside MacPad",
                     icon: "play.circle.fill",
                     bullets: [
-                        "Open My VMs and tap 'Open in UTM / Share .utm' to import the generated VM bundle into UTM.",
-                        "Tap 'Enable JIT for UTM' (or trigger StikDebug / Built-in StikJIT) before booting so QEMU x86_64 TCG runs with full JIT compilation.",
-                        "Inside OpenCore, pick 'macOS Base System' (or 'Install macOS'). Open Disk Utility first, show all devices, erase the QEMU HARDDISK as APFS + GUID Partition Map, then click Reinstall macOS."
+                        "Open Built-in JIT and tap 'Enable JIT for MacPad Now' to activate CS_DEBUGGED and prepare your split-W^X QEMU translation cache.",
+                        "Go to My VMs and tap 'Boot macOS'. MacPad launches QEMU in-process and renders the live macOS display right inside the app.",
+                        "At the OpenCore boot menu, choose 'macOS Base System', open Disk Utility, erase the QEMU disk as APFS (GUID Partition Map), and run Reinstall macOS."
                     ]
                 )
 
@@ -71,9 +70,9 @@ struct SetupGuideView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Running macOS on iPad (A16 & M1–M5)")
+            Text("Running macOS on iPad (100% Standalone)")
                 .font(.title2.weight(.bold))
-            Text("Follow these five steps to build the sideloadable .ipa, prepare on-device JIT, download official Apple Recovery images, and boot macOS on iPadOS 17.4+.")
+            Text("Follow these five steps to sideload MacPad, activate built-in JIT, download official Apple Recovery images, and boot macOS directly inside MacPad with no external VM app.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {

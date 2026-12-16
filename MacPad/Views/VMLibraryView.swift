@@ -7,6 +7,10 @@ struct VMLibraryView: View {
     @State private var inspectingVM: ManagedVM?
     @State private var pendingDeleteVM: ManagedVM?
 
+    private var engine: QEMUEngine {
+        appState.qemuEngine
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -20,16 +24,17 @@ struct VMLibraryView: View {
                             VMCardView(
                                 vm: vm,
                                 bundleExists: FileManager.default.fileExists(atPath: appState.vmStore.bundleURL(for: vm).path),
-                                onShareToUTM: {
+                                isActiveInConsole: engine.activeVM?.id == vm.id && engine.state.isActiveSession,
+                                onBootMacOS: {
+                                    appState.openConsole(for: vm)
+                                },
+                                onEnableJIT: {
+                                    Task { await appState.jitCoordinator.enableJITForMacPad() }
+                                },
+                                onShareBackup: {
                                     sharingBundleURL = appState.vmStore.bundleURL(for: vm)
                                 },
-                                onEnableJITForUTM: {
-                                    Task { await appState.jitCoordinator.enableJITForUTM() }
-                                },
-                                onLaunchUTM: {
-                                    Task { await appState.launchUTMApp() }
-                                },
-                                onInspectConfig: {
+                                onInspectManifest: {
                                     inspectingVM = vm
                                 },
                                 onRequestDelete: {
@@ -61,9 +66,9 @@ struct VMLibraryView: View {
             }
         }
         .sheet(item: $inspectingVM) { vm in
-            ConfigPlistInspectorSheet(
+            VMManifestInspectorSheet(
                 vmName: vm.configuration.vmName,
-                plistContent: appState.vmStore.configPlistContents(for: vm)
+                manifestContent: appState.vmStore.vmManifestContents(for: vm)
             )
         }
         .alert("Delete VM Bundle?", isPresented: Binding(
@@ -91,16 +96,22 @@ struct VMLibraryView: View {
     private var runtimeBanner: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("UTM & JIT Handoff")
+                Text("Standalone In-App QEMU 9.2.2 Runtime")
                     .font(.headline)
-                Text("Share generated .utm bundles directly into UTM, enable JIT via StikDebug / Built-in StikJIT, and launch QEMU x86_64.")
+                Text("Boot macOS directly inside MacPad using the embedded MacPadQEMU engine, built-in StikJIT split-W^X memory, and native RFB console — no external app needed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
-                StatusDot(label: appState.jitCoordinator.isUTMInstalled ? "UTM Installed" : "UTM Not Detected", active: appState.jitCoordinator.isUTMInstalled)
-                StatusDot(label: appState.jitCoordinator.isCSDebugged ? "MacPad JIT Active" : "MacPad JIT Standby", active: appState.jitCoordinator.isCSDebugged)
+                StatusDot(
+                    label: appState.jitCoordinator.isQEMUEngineAvailable ? "MacPadQEMU Ready" : "Engine Missing",
+                    active: appState.jitCoordinator.isQEMUEngineAvailable
+                )
+                StatusDot(
+                    label: appState.jitCoordinator.isCSDebugged ? "JIT Active (\(appState.jitCoordinator.preparedJITPoolMB) MB)" : "JIT Idle",
+                    active: appState.jitCoordinator.isCSDebugged
+                )
             }
         }
         .padding(16)
@@ -125,10 +136,11 @@ struct VMLibraryView: View {
 private struct VMCardView: View {
     let vm: ManagedVM
     let bundleExists: Bool
-    let onShareToUTM: () -> Void
-    let onEnableJITForUTM: () -> Void
-    let onLaunchUTM: () -> Void
-    let onInspectConfig: () -> Void
+    let isActiveInConsole: Bool
+    let onBootMacOS: () -> Void
+    let onEnableJIT: () -> Void
+    let onShareBackup: () -> Void
+    let onInspectManifest: () -> Void
     let onRequestDelete: () -> Void
 
     private var compatibilityTier: CompatibilityTier {
@@ -178,33 +190,25 @@ private struct VMCardView: View {
             }
 
             if !bundleExists {
-                Label("Bundle directory missing on disk.", systemImage: "exclamationmark.triangle.fill")
+                Label("VM bundle directory missing on disk.", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
 
             HStack(spacing: 10) {
                 Button {
-                    onShareToUTM()
+                    onBootMacOS()
                 } label: {
-                    Label("Open in UTM / Share .utm", systemImage: "square.and.arrow.up")
+                    Label(isActiveInConsole ? "Open Console (Running)" : "Boot macOS", systemImage: "play.fill")
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!bundleExists)
 
                 Button {
-                    onEnableJITForUTM()
+                    onEnableJIT()
                 } label: {
-                    Label("Enable JIT for UTM", systemImage: "bolt.fill")
-                        .font(.subheadline.weight(.medium))
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    onLaunchUTM()
-                } label: {
-                    Label("Launch UTM", systemImage: "play.fill")
+                    Label("Enable JIT", systemImage: "bolt.fill")
                         .font(.subheadline.weight(.medium))
                 }
                 .buttonStyle(.bordered)
@@ -213,10 +217,16 @@ private struct VMCardView: View {
 
                 Menu {
                     Button {
-                        onInspectConfig()
+                        onInspectManifest()
                     } label: {
-                        Label("Inspect config.plist", systemImage: "doc.text.magnifyingglass")
+                        Label("Inspect vm.json", systemImage: "doc.text.magnifyingglass")
                     }
+                    Button {
+                        onShareBackup()
+                    } label: {
+                        Label("Export .macpadvm Backup", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(!bundleExists)
                     Button(role: .destructive) {
                         onRequestDelete()
                     } label: {
@@ -244,21 +254,21 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-private struct ConfigPlistInspectorSheet: View {
+private struct VMManifestInspectorSheet: View {
     @Environment(\.dismiss) private var dismiss
     let vmName: String
-    let plistContent: String
+    let manifestContent: String
     @State private var copied = false
 
     var body: some View {
         NavigationStack {
             ScrollView([.vertical, .horizontal]) {
-                Text(plistContent)
+                Text(manifestContent)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(16)
             }
-            .navigationTitle("\(vmName) — config.plist")
+            .navigationTitle("\(vmName) — vm.json")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -266,7 +276,7 @@ private struct ConfigPlistInspectorSheet: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(copied ? "Copied" : "Copy") {
-                        UIPasteboard.general.string = plistContent
+                        UIPasteboard.general.string = manifestContent
                         copied = true
                     }
                 }

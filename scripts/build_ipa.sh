@@ -21,6 +21,7 @@ for cmd in xcodegen xcodebuild zip unzip python3; do
 done
 
 "$ROOT_DIR/scripts/fetch_stikjit.sh" "${STIKJIT_FETCH_MODE:-auto}"
+"$ROOT_DIR/scripts/build_qemu_ios.sh"
 
 pushd "$ROOT_DIR" >/dev/null
 
@@ -54,8 +55,18 @@ if [[ ! -d "$APP_PATH/PlugIns/MacPadJITHelper.appex" ]]; then
   exit 1
 fi
 
-if [[ ! -d "$APP_PATH/Frameworks/StikJIT.framework" ]]; then
+if [[ ! -f "$APP_PATH/Frameworks/StikJIT.framework/StikJIT" ]]; then
   echo "ERROR: Missing StikJIT.framework inside MacPad.app/Frameworks" >&2
+  exit 1
+fi
+
+if [[ ! -f "$APP_PATH/Frameworks/MacPadQEMU.framework/MacPadQEMU" ]]; then
+  echo "ERROR: Missing MacPadQEMU.framework inside MacPad.app/Frameworks" >&2
+  exit 1
+fi
+
+if [[ ! -f "$APP_PATH/QEMUBios/edk2-x86_64-code.fd" ]]; then
+  echo "ERROR: Missing QEMUBios/edk2-x86_64-code.fd inside MacPad.app" >&2
   exit 1
 fi
 
@@ -70,7 +81,7 @@ zip -qry "$IPA_PATH" Payload
 popd >/dev/null
 
 echo "[build_ipa] Verifying IPA contents..."
-unzip -l "$IPA_PATH" | grep -E "MacPadJITHelper.appex|StikJIT.framework|Info.plist" | head -n 20
+unzip -l "$IPA_PATH" | grep -E "MacPadJITHelper.appex|StikJIT.framework|MacPadQEMU.framework|edk2-x86_64-code.fd|Info.plist" | head -n 30
 shasum -a 256 "$IPA_PATH" > "$IPA_PATH.sha256"
 
 echo "[build_ipa] Done: $IPA_PATH"

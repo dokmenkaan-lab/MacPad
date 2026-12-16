@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MacPad — Run macOS on iPad with Built-in JIT</title>
-  <meta name="description" content="Open-source iPadOS utility for downloading Apple OS Recovery installers, tuning Jetsam-safe macOS (Catalina to Tahoe) specs for iPad (A16) and M1–M5, and preparing StikJIT for UTM.">
+  <meta name="description" content="Open-source standalone iPadOS macOS emulator bundling upstream QEMU 9.2.2, Apple OS Recovery downloader, iPad (A16) and M1–M5 specs, pure-Swift RFB display, and built-in StikJIT.">
   <meta property="og:title" content="MacPad — Run macOS on iPad with Built-in JIT">
-  <meta property="og:description" content="Download official macOS installers (Catalina 10.15 through Tahoe 26), configure recommended iPad (A16) & M1–M5 specs, and prepare built-in StikJIT via sideloaded .ipa.">
+  <meta property="og:description" content="Download official macOS installers (Catalina 10.15 through Tahoe 26), configure recommended iPad (A16) & M1–M5 specs, and boot macOS directly inside MacPad with built-in StikJIT.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://dokmenkaan-lab.github.io/MacPad/">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -36,9 +36,9 @@
     <section class="intro" aria-labelledby="page-title">
       <h1 id="page-title">MacPad</h1>
       <p class="intro-lead">
-        An iPadOS SwiftUI app for downloading official Apple OS Recovery media, generating
-        OpenCore + UTM&nbsp;v4 macOS virtual machines tuned for <strong>iPad (A16)</strong> and
-        <strong>M1–M5 iPads</strong>, and enabling on-device JIT via built-in StikJIT.
+        A self-contained iPadOS SwiftUI app that embeds upstream QEMU&nbsp;9.2.2, downloads official
+        Apple OS Recovery media, auto-tunes OpenCore configs for <strong>iPad (A16)</strong> and
+        <strong>M1–M5 iPads</strong>, and boots macOS directly in-app with built-in StikJIT.
       </p>
       <div class="action-row">
         <a
@@ -262,20 +262,29 @@
           </div>
         </li>
         <li class="arch-item">
-          <span class="arch-label">UTMBundleBuilder.swift</span>
+          <span class="arch-label">MacPadVMBuilder.swift</span>
           <div class="arch-body">
-            <h3>Sparse QCOW2 &amp; UTM v4 Assembly</h3>
+            <h3>Sparse QCOW2 &amp; Standalone <code>.macpadvm</code> Assembly</h3>
             <p>
-              Generates thin-provisioned QCOW2&nbsp;v3 system disks (allocating minimal flash until macOS installs), stages cached or custom OpenCore EFI images, and outputs ready-to-import <code>.utm</code> bundles targeting <code>x86_64</code> / <code>q35</code> with <code>vmware-svga</code> and emulated SLiRP networking.
+              Generates thin-provisioned QCOW2&nbsp;v3 system disks (allocating minimal flash until macOS installs), stages cached or custom OpenCore EFI images and bundled OVMF firmware, and outputs self-contained <code>.macpadvm</code> VM packages targeting <code>x86_64</code> / <code>q35</code> with emulated SLiRP networking.
+            </p>
+          </div>
+        </li>
+        <li class="arch-item">
+          <span class="arch-label">MacPadQEMU.framework</span>
+          <div class="arch-body">
+            <h3>Embedded Upstream QEMU 9.2.2 &amp; RFB/QMP Engine</h3>
+            <p>
+              Cross-compiles upstream QEMU 9.2.2 (<code>x86_64-softmmu</code> with static <code>libucontext</code>, <code>glib</code>, <code>pixman</code>, and <code>libslirp</code>) directly into the app, paired with a pure-Swift RFB&nbsp;3.8 framebuffer view and QMP control client so macOS boots directly inside MacPad with no external hypervisor or launcher app required.
             </p>
           </div>
         </li>
         <li class="arch-item">
           <span class="arch-label">MacPadJITHelper.appex</span>
           <div class="arch-body">
-            <h3>Built-in StikJIT &amp; StikDebug Handoff</h3>
+            <h3>Built-in StikJIT &amp; Split-W^X Pool</h3>
             <p>
-              Embeds <code>StikJIT.xcframework</code> in a classic <code>com.apple.ar.viewer</code> app extension discovered dynamically from <code>PlugIns</code> so SideStore/AltStore bundle-ID rewriting keeps working. Reports live <code>get-task-allow</code>, <code>CS_DEBUGGED</code>, <code>P_TRACED</code>, TXM status, <code>LocalDevVPN</code> (<code>10.7.0.1</code>) reachability, and triggers <code>stikdebug://enable-jit</code> for UTM's QEMU process.
+              Embeds <code>StikJIT.framework</code> inside a <code>com.apple.ar.viewer</code> extension discovered dynamically from <code>PlugIns</code> so SideStore/AltStore bundle-ID rewriting keeps working. Pre-allocates the dual-mapped RX/RW JIT region for QEMU&rsquo;s TCG code cache and surfaces live <code>get-task-allow</code>, <code>CS_DEBUGGED</code>, <code>P_TRACED</code>, TXM, and <code>LocalDevVPN</code> status.
             </p>
           </div>
         </li>
@@ -306,18 +315,18 @@
           or run the build script locally on macOS.
         </li>
         <li>
-          <strong>Sideload MacPad &amp; UTM:</strong> Install <code>MacPad.ipa</code> (and UTM v4+) with
-          SideStore, AltStore, or Sideloadly. Keep app extensions enabled so <code>MacPadJITHelper.appex</code> and the <code>get-task-allow</code> entitlement remain intact.
+          <strong>Sideload MacPad:</strong> Install <code>MacPad.ipa</code> alone with
+          SideStore, AltStore, or Sideloadly (no companion VM app required). Keep app extensions enabled so <code>MacPadJITHelper.appex</code> and the <code>get-task-allow</code> entitlement remain intact.
         </li>
         <li>
           <strong>Import Pairing File &amp; Connect LocalDevVPN:</strong> Generate your iPad's
           <code>pairingFile.plist</code> via SideStore / <code>idevicepair</code>, import it in MacPad's Built-in JIT tab, connect LocalDevVPN, and run <em>Prepare Device</em>.
         </li>
         <li>
-          <strong>Download macOS &amp; Build Bundle:</strong> Pick your iPad model (<strong>iPad A16</strong> or <strong>M1–M5</strong>) and a release from <strong>Catalina</strong> through <strong>Tahoe</strong>, then tap <em>Download macOS &amp; Set Up on iPad</em>.
+          <strong>Download macOS &amp; Build Package:</strong> Pick your iPad model (<strong>iPad A16</strong> or <strong>M1–M5</strong>) and a release from <strong>Catalina</strong> through <strong>Tahoe</strong>, then tap <em>Download macOS &amp; Set Up on iPad</em>.
         </li>
         <li>
-          <strong>Boot in UTM with JIT:</strong> Share the generated <code>.utm</code> bundle into UTM, tap <em>Enable JIT for UTM</em>, select OpenCore &rarr; <em>macOS Base System</em>, erase the QEMU disk as APFS (GUID Partition Map) in Disk Utility, and run the macOS installer.
+          <strong>Enable Built-in JIT &amp; Boot Inside MacPad:</strong> Tap <em>Enable Built-in JIT</em> inside MacPad so TXM allocates the split-W^X pool, then tap <em>Boot macOS in MacPad</em>. Select OpenCore &rarr; <em>macOS Base System</em>, erase the QEMU disk as APFS (GUID Partition Map) in Disk Utility, and run the macOS installer.
         </li>
       </ol>
 

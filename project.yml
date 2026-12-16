@@ -10,8 +10,8 @@ options:
 settings:
   base:
     MACPAD_BUNDLE_ID: com.macpad.app
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.4"
     ENABLE_BITCODE: NO
@@ -28,6 +28,11 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/MacPad.entitlements"
+          - "Resources/QEMUBios"
+      - path: MacPad/Resources/QEMUBios
+        type: folder
+        buildPhase: resources
+        optional: true
     settings:
       base:
         PRODUCT_NAME: MacPad
@@ -48,6 +53,10 @@ targets:
       - sdk: Security.framework
       - sdk: libz.tbd
       - framework: Frameworks/StikJIT.framework
+        embed: true
+        link: false
+        codeSign: true
+      - framework: Frameworks/MacPadQEMU.framework
         embed: true
         link: false
         codeSign: true

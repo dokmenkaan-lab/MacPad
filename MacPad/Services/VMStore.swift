@@ -59,9 +59,13 @@ final class VMStore: ObservableObject {
         rootDirectory.appendingPathComponent(vm.bundleFolderName, isDirectory: true)
     }
 
-    func configPlistContents(for vm: ManagedVM) -> String {
-        let plistURL = bundleURL(for: vm).appendingPathComponent("config.plist")
-        return (try? String(contentsOf: plistURL, encoding: .utf8)) ?? "Unable to read config.plist."
+    func loadManifest(for vm: ManagedVM) -> MacPadVMManifest? {
+        MacPadVMBuilder.loadManifest(in: bundleURL(for: vm))
+    }
+
+    func vmManifestContents(for vm: ManagedVM) -> String {
+        let manifestURL = bundleURL(for: vm).appendingPathComponent("vm.json")
+        return (try? String(contentsOf: manifestURL, encoding: .utf8)) ?? "Unable to read vm.json."
     }
 
     private func save() throws {

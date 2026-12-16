@@ -36,7 +36,6 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>stikdebug</string>
-		<string>utm</string>
 		<string>localdevvpn</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

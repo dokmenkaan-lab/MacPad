@@ -7,6 +7,8 @@ struct JITControlView: View {
     @State private var pairingAlertMessage: String?
     @State private var confirmResetDDI = false
 
+    private let jitPoolSizes = [128, 256, 384, 512]
+
     private var jit: JITCoordinator {
         appState.jitCoordinator
     }
@@ -28,7 +30,7 @@ struct JITControlView: View {
             diagnosticsSection
             jitMethodSection
             builtInStikJITSection
-            utmHandoffSection
+            qemuJITCacheSection
             minimumSetupChecklistSection
             logsSection
         }
@@ -239,37 +241,32 @@ struct JITControlView: View {
         }
     }
 
-    private var utmHandoffSection: some View {
+    private var qemuJITCacheSection: some View {
         Section {
-            LabeledContent("UTM Bundle ID") {
-                TextField(
-                    "com.utmapp.UTM",
-                    text: Binding(
-                        get: { jit.utmBundleIdentifier },
-                        set: { jit.utmBundleIdentifier = $0 }
-                    )
-                )
-                .multilineTextAlignment(.trailing)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.caption.monospaced())
+            LabeledContent("Embedded QEMU Engine") {
+                Text(jit.isQEMUEngineAvailable ? "MacPadQEMU 9.2.2 Ready" : "Not Bundled")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(jit.isQEMUEngineAvailable ? .green : .orange)
             }
 
-            Button {
-                Task { await jit.enableJITForUTM() }
-            } label: {
-                Label("Enable JIT for UTM (via StikDebug)", systemImage: "arrow.triangle.2.circlepath.circle.fill")
+            Picker("Split-W^X TCG Pool", selection: Binding(
+                get: { jit.jitPoolSizeMB },
+                set: { jit.jitPoolSizeMB = $0 }
+            )) {
+                ForEach(jitPoolSizes, id: \.self) { mb in
+                    Text("\(mb) MB").tag(mb)
+                }
             }
 
-            Button {
-                Task { await appState.launchUTMApp() }
-            } label: {
-                Label("Launch UTM", systemImage: "play.rectangle.fill")
+            LabeledContent("Prepared TXM / Split-W^X Pool") {
+                Text(jit.preparedJITPoolMB > 0 ? "\(jit.preparedJITPoolMB) MB Active" : "Not Allocated Yet")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(jit.preparedJITPoolMB > 0 ? .green : .secondary)
             }
         } header: {
-            Text("QEMU / UTM JIT Handoff")
+            Text("In-App QEMU JIT Memory")
         } footer: {
-            Text("Because iPadOS sandboxes separate processes, UTM runs QEMU in its own app process. If you sideloaded UTM with SideStore/AltStore, update UTM Bundle ID above to match your team-suffixed identifier.")
+            Text("When enabling JIT, MacPad pre-allocates a split RW/RX vm_remap code buffer in-process for QEMU x86_64 TCG. On iPad (A16), keep 256 MB selected to stay well within Jetsam limits.")
         }
     }
 
@@ -288,12 +285,12 @@ struct JITControlView: View {
             checklistRow(
                 done: jit.loopbackProbe.isReadyForStikJIT,
                 title: "3. Connect LocalDevVPN",
-                detail: "Enable LocalDevVPN (10.7.0.1 tunnel) so Built-in StikJIT and StikDebug can reach lockdownd over local loopback."
+                detail: "Enable LocalDevVPN (10.7.0.1 tunnel) so Built-in StikJIT can reach lockdownd over local loopback."
             )
             checklistRow(
                 done: jit.isCSDebugged,
                 title: "4. Prepare Device & Enable JIT",
-                detail: "Tap Prepare Device once per reboot/iPadOS update, then Enable JIT for MacPad or UTM before booting macOS."
+                detail: "Tap Prepare Device once per reboot/iPadOS update, then Enable JIT before booting macOS directly inside MacPad."
             )
         } header: {
             Text("Minimum StikJIT Setup Checklist")

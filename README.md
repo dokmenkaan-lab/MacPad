@@ -1,6 +1,6 @@
 # MacPad
 
-**MacPad** is an iPadOS SwiftUI app project for downloading, configuring, and running **macOS on iPad with JIT** via a sideloaded `.ipa`, tuned specifically for **iPad (A16)** as well as **M1–M5 iPads**.
+**MacPad** is a 100% standalone iPadOS SwiftUI application that downloads, configures, and runs **macOS on iPad with JIT** via a single sideloaded `.ipa`, tuned specifically for **iPad (A16)** as well as **M1–M5 iPads** — bundling upstream **QEMU 9.2.2** (`x86_64-softmmu`), UEFI OVMF firmware, a pure-Swift RFB 3.8 display console, QMP power controls, and built-in **StikJIT** with no external VM app required.
 
 - **Website:** https://dokmenkaan-lab.github.io/MacPad/
 - **Repository:** https://github.com/dokmenkaan-lab/MacPad
@@ -25,38 +25,38 @@ MacPad supports every Intel (`x86_64`) macOS release capable of running under QE
 ### Why macOS 27 Golden Gate Cannot Run on iPadOS
 macOS 27 **Golden Gate** dropped all Intel (`x86_64`) binaries and ships exclusively for Apple Silicon. Apple does not expose `Virtualization.framework` (`VZMacOSVirtualMachineConfiguration`) to iPadOS sideloaded or App Store apps, and QEMU has no emulator for Apple Silicon SoC components (`iBoot`, `SEP`, `AppleInterruptController`). MacPad surfaces Golden Gate transparently in the catalog and guides users to **macOS 26 Tahoe** (the final Intel-compatible release) or earlier.
 
-## Features
+## Architecture & Features
 
+- **Embedded Upstream QEMU 9.2.2 (`MacPadQEMU.framework`)**:
+  - Cross-compiled directly from official upstream QEMU 9.2.2 (`x86_64-softmmu`), `libucontext`, `pixman`, `glib`, and `libslirp` into an embeddable dynamic framework (`macpad_qemu_run`) running on a dedicated 8 MB-stack worker thread inside MacPad.
+- **Native In-App Display Console & QMP Control**:
+  - Pure-Swift **RFB 3.8** VNC client (`RFBClient.swift`) over `Network.framework` (`Raw BGRA32`, `CopyRect`, `DesktopSize`, `QEMUExtendedKeyEvent`) rendering directly into `VMConsoleView` with touch pointer mapping, hardware keyboard capture, and OpenCore quick-keys.
+  - Pure-Swift **QMP** control client (`QMPClient.swift`) providing Pause/Resume, ACPI Power Down, System Reset, and Force Stop.
 - **One-Tap Apple OS Recovery Downloader + Converter**:
-  - Downloads `BaseSystem.dmg` and `BaseSystem.chunklist` directly from `osrecovery.apple.com` with OpenCore board IDs/MLBs for Catalina through Tahoe.
-  - Verifies SHA-256 chunks against Apple `CNKL` chunklists (`ChunklistVerifier`).
-  - Converts compressed UDIF DMGs (`raw`, `zero`, `ADC`, `zlib`, `LZFSE`) cleanly into raw bootable disk images (`DMGToRawConverter`).
-  - Also supports importing local `.iso`, `.dmg`, `.img`, or custom OpenCore images via the iPadOS Files picker.
+  - Downloads `BaseSystem.dmg` and `BaseSystem.chunklist` directly from `osrecovery.apple.com` with OpenCore board IDs/MLBs for Catalina through Tahoe, verifies SHA-256 chunks (`ChunklistVerifier`), and stream-converts UDIF DMGs (`raw`, `zero`, `ADC`, `zlib`, `LZFSE`) cleanly into raw bootable disk images (`DMGToRawConverter`), or imports local `.iso`/`.dmg`/`.img` files.
 - **iPad (A16) & M1–M5 Spec Auto-Tuner**:
-  - Detects host iPad machine identifiers (`iPad15,7`/`15,8` A16 6 GB through `iPad17,1`–`iPad17,4` M5 12/16 GB) and lets users preview/apply recommended specs (`Apply Recommended Specs`), Jetsam-safe RAM ceilings, sparse `QCOW2 v3` system disks (`QCOW2Creator`), OpenCore EFI images (`OpenCoreManager`), and complete UTM v4 `.utm` bundles (`UTMBundleBuilder`).
-- **Built-in JIT (`MacPadJITHelper` + StikJIT + StikDebug Handoff)**:
-  - Embeds `StikJIT.xcframework` in `MacPad.app/Frameworks` and runs StikJIT preparation/enablement inside the classic `MacPadJITHelper.appex` extension (`com.apple.ar.viewer`) so bundle ID renaming during sideloading works cleanly.
-  - Includes real-time telemetry (`get-task-allow`, `CS_DEBUGGED`, `P_TRACED`, `TXM Status`, `LocalDevVPN` `10.7.0.1` probe), LiveContainer detection, pairing file import (`pairingFile.plist`), `Prepare Device`, `Reset Cached DDI`, `Force JIT Script` (disabled by default), `Wait for Debugger`, and one-tap **Enable JIT for UTM** (`stikdebug://enable-jit?...`).
+  - Detects host iPad machine identifiers (`iPad15,7`/`15,8` A16 6 GB through `iPad17,1`–`iPad17,4` M5 12/16 GB), applies Jetsam-safe RAM/vCPU/disk recommendations (`Apply Recommended Specs`), creates sparse QCOW2 v3 disks (`QCOW2Creator`), stages OpenCore + OVMF NVRAM (`MacPadVMBuilder`), and manages `.macpadvm` bundles.
+- **Built-in JIT (`MacPadJITHelper` + Split-W^X TXM Pool)**:
+  - Embeds `StikJIT.framework` in `MacPad.app/Frameworks`, runs StikJIT preparation inside `MacPadJITHelper.appex` (`com.apple.ar.viewer`), prepares a split-W^X RW/RX `vm_remap` translation cache pool (`macpad_jit_acquire_region`) while the debugger is attached (compatible with TXM on iOS 26+), and supports StikDebug & Wait-for-Debugger fallbacks.
 
 ## Building the Unsigned `.ipa`
 
-### Option 1: GitHub Actions (Recommended)
-1. Push this repository to GitHub.
-2. Go to **Actions -> Build MacPad IPA -> Run workflow**.
-3. Download the `MacPad-IPA` artifact containing `MacPad.ipa` and `MacPad.ipa.sha256`.
+### Option 1: GitHub Releases / GitHub Actions (Recommended)
+1. Download the prebuilt `MacPad.ipa` directly from [GitHub Releases](https://github.com/dokmenkaan-lab/MacPad/releases/latest).
+2. Or run **Actions -> Build MacPad iPadOS IPA -> Run workflow** in your fork to rebuild `MacPadQEMU.framework`, `StikJIT.framework`, and `MacPad.ipa` on GitHub macOS runners.
 
 ### Option 2: Local macOS Build
-Requires **macOS** with **Xcode 16+**, **XcodeGen** (`brew install xcodegen`), and `curl`/`unzip`:
+Requires **macOS** with **Xcode 16+**, **XcodeGen**, **Meson**, **Ninja**, and **pkg-config** (`brew install xcodegen meson ninja pkg-config`):
 ```bash
 cd MacPad
-chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
+chmod +x scripts/fetch_stikjit.sh scripts/build_qemu_ios.sh scripts/build_ipa.sh
 ./scripts/build_ipa.sh
 ```
-The compiled unsigned `.ipa` is written to `dist/MacPad.ipa`.
+The compiled standalone unsigned `.ipa` is written to `dist/MacPad.ipa`.
 
 ## Sideloading & Running on iPad
 
-1. Sideload `MacPad.ipa` (and **UTM** v4+ if not installed) with **SideStore**, **AltStore**, or **Sideloadly**, preserving app extensions so `MacPadJITHelper.appex` and `get-task-allow` stay intact.
-2. Import your iPad's `pairingFile.plist` in the **Built-in JIT** tab and connect **LocalDevVPN**.
+1. Sideload `MacPad.ipa` with **SideStore**, **AltStore**, or **Sideloadly**, preserving app extensions so `MacPadJITHelper.appex` and `get-task-allow` stay intact.
+2. Import your iPad's `pairingFile.plist` in the **Built-in JIT** tab, connect **LocalDevVPN**, tap **Prepare Device**, and tap **Enable JIT for MacPad Now**.
 3. Open **macOS Catalog**, select your iPad profile (**iPad (A16)** or **M1–M5**), pick a macOS release (**Catalina–Tahoe**), and tap **Download macOS & Set Up on iPad**.
-4. In **My VMs**, share the generated `.utm` bundle into UTM, tap **Enable JIT for UTM**, launch UTM, boot OpenCore -> `macOS Base System`, format the QEMU disk as APFS (GUID Partition Map) in Disk Utility, and install macOS.
+4. Open **My VMs** and tap **Boot macOS**. Inside OpenCore, choose `macOS Base System`, open **Disk Utility**, erase the QEMU disk as **APFS (GUID Partition Map)**, and install macOS.

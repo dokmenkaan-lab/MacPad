@@ -226,52 +226,79 @@ final class MacPadCoreTests: XCTestCase {
         XCTAssertEqual(reconstructed, expected)
     }
 
-    func testUTMBundleConfigMatchesUTMv4Schema() {
+    func testMacPadVMManifestAndQEMULaunchArgs() throws {
         let config = IPadHardwareProfile.recommendedConfiguration(for: .tahoe, preset: .a16, vmName: "Tahoe A16")
-        let plist = UTMBundleBuilder.buildConfigPlistDictionary(
-            configuration: config,
+        let manifest = MacPadVMManifest(
             vmUUID: UUID(),
+            configuration: config,
             openCoreFilename: "OpenCore.qcow2",
             installerFilename: "BaseSystem.img",
             installerIsISO: false,
             diskFilename: "macOS-Disk.qcow2",
-            macAddress: "52:54:00:11:22:33"
+            ovmfVarsFilename: "OVMF_VARS.fd",
+            macAddress: "52:54:00:11:22:33",
+            createdAt: Date()
         )
 
-        XCTAssertEqual(plist["Backend"] as? String, "QEMU")
-        XCTAssertEqual(plist["ConfigurationVersion"] as? Int, 4)
+        let vmDir = URL(fileURLWithPath: "/tmp/Tahoe-A16.macpadvm")
+        let biosDir = URL(fileURLWithPath: "/tmp/QEMUBios")
+        let args = MacPadVMBuilder.buildLaunchArguments(
+            manifest: manifest,
+            vmDirectory: vmDir,
+            biosDirectory: biosDir,
+            vncDisplay: 1,
+            qmpPort: 4444
+        )
 
-        let system = plist["System"] as? [String: Any]
-        XCTAssertEqual(system?["Architecture"] as? String, "x86_64")
-        XCTAssertEqual(system?["Target"] as? String, "q35")
-        XCTAssertEqual(system?["MemorySize"] as? Int, config.memoryMB)
-        XCTAssertEqual(system?["ForceMulticore"] as? Bool, false)
+        XCTAssertTrue(args.contains("q35,accel=tcg,usb=on"))
+        XCTAssertTrue(args.contains("tcg,tb-size=\(config.jitCacheSizeMB),split-wx=on,thread=single"))
+        XCTAssertTrue(args.contains("vmware-svga,vgamem_mb=64"))
+        XCTAssertTrue(args.contains("vnc=127.0.0.1:1,password=off"))
+        XCTAssertTrue(args.contains("tcp:127.0.0.1:4444,server=on,wait=off"))
+        XCTAssertTrue(args.contains("\(config.networkHardware),netdev=net0,mac=52:54:00:11:22:33"))
+        XCTAssertTrue(args.contains("/tmp/QEMUBios/edk2-x86_64-code.fd") || args.contains("if=pflash,format=raw,readonly=on,file=/tmp/QEMUBios/edk2-x86_64-code.fd"))
+    }
 
-        let qemu = plist["QEMU"] as? [String: Any]
-        XCTAssertEqual(qemu?["Hypervisor"] as? Bool, false)
-        XCTAssertEqual(qemu?["UEFIBoot"] as? Bool, true)
-        XCTAssertEqual(qemu?["BalloonDevice"] as? Bool, false)
+    func testRFBPacketEncoding() {
+        let pixelFmt = RFBClient.setPixelFormatPacket()
+        XCTAssertEqual(pixelFmt.count, 20)
+        XCTAssertEqual(pixelFmt[0], 0)
+        XCTAssertEqual(pixelFmt[4], 32)
+        XCTAssertEqual(pixelFmt[5], 24)
+        XCTAssertEqual(pixelFmt[6], 0)
+        XCTAssertEqual(pixelFmt[7], 1)
 
-        let displays = plist["Display"] as? [[String: Any]]
-        XCTAssertEqual(displays?.first?["Hardware"] as? String, "vmware-svga")
+        let ptr = RFBClient.pointerPacket(x: 640, y: 400, buttonMask: 1)
+        XCTAssertEqual(ptr.count, 6)
+        XCTAssertEqual(ptr[0], 5)
+        XCTAssertEqual(ptr[1], 1)
+        XCTAssertEqual((UInt16(ptr[2]) << 8) | UInt16(ptr[3]), 640)
+        XCTAssertEqual((UInt16(ptr[4]) << 8) | UInt16(ptr[5]), 400)
 
-        let networks = plist["Network"] as? [[String: Any]]
-        XCTAssertEqual(networks?.first?["Mode"] as? String, "Emulated")
-        XCTAssertEqual(networks?.first?["MacAddress"] as? String, "52:54:00:11:22:33")
+        let extKey = RFBClient.qemuExtendedKeyPacket(down: true, keysym: 0xFF1B, qcode: 0x01)
+        XCTAssertEqual(extKey.count, 12)
+        XCTAssertEqual(extKey[0], 255)
+        XCTAssertEqual(extKey[1], 0)
+    }
+
+    func testQMPCommandEncoding() throws {
+        let data = try QMPClient.commandData(execute: "system_powerdown")
+        let str = String(data: data, encoding: .utf8)
+        XCTAssertEqual(str, "{\"execute\":\"system_powerdown\"}\r\n")
     }
 
     @MainActor
     func testStikDebugURLGeneration() {
         let coordinator = JITCoordinator()
         let urlWithTXM = coordinator.buildStikDebugURL(
-            targetBundleID: "com.utmapp.UTM",
-            targetPID: nil,
+            targetBundleID: "com.macpad.app",
+            targetPID: 4242,
             txmOverride: .present
         )
         XCTAssertNotNil(urlWithTXM)
         XCTAssertEqual(urlWithTXM?.scheme, "stikdebug")
         XCTAssertEqual(urlWithTXM?.host, "enable-jit")
-        XCTAssertTrue(urlWithTXM?.absoluteString.contains("bundle-id=com.utmapp.UTM") == true)
+        XCTAssertTrue(urlWithTXM?.absoluteString.contains("bundle-id=com.macpad.app") == true)
         XCTAssertTrue(urlWithTXM?.absoluteString.contains("script-name=universal.js") == true)
 
         let urlWithoutTXM = coordinator.buildStikDebugURL(

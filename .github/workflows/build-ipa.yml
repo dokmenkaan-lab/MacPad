@@ -32,6 +32,7 @@ concurrency:
 jobs:
   build-ipa:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,21 +46,39 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: Install XcodeGen
+      - name: Install build dependencies (XcodeGen, Meson, Ninja, pkg-config)
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
+          brew install xcodegen meson ninja pkg-config || true
           xcodegen --version
+          meson --version
+          ninja --version
+
+      - name: Cache iOS static dependency prefix
+        uses: actions/cache@v4
+        with:
+          path: Vendor/ios-prefix
+          key: ${{ runner.os }}-ios-prefix-${{ hashFiles('scripts/build_qemu_ios.sh') }}
+
+      - name: Cache built MacPadQEMU.framework & QEMUBios
+        uses: actions/cache@v4
+        with:
+          path: |
+            Frameworks/MacPadQEMU.framework
+            MacPad/Resources/QEMUBios
+          key: ${{ runner.os }}-qemu922-${{ hashFiles('scripts/build_qemu_ios.sh', 'scripts/patch_qemu_ios.py') }}
+
+      - name: Build upstream QEMU 9.2.2 for arm64 iOS
+        run: |
+          chmod +x scripts/fetch_stikjit.sh scripts/build_qemu_ios.sh scripts/build_ipa.sh scripts/patch_qemu_ios.py
+          ./scripts/build_qemu_ios.sh
 
       - name: Fetch StikJIT.framework
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          chmod +x scripts/fetch_stikjit.sh scripts/build_ipa.sh
           ./scripts/fetch_stikjit.sh "${{ inputs.stikjit_mode || 'build' }}"
 
-      - name: Build unsigned sideloadable IPA
+      - name: Build standalone unsigned IPA
         id: build_ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -85,13 +104,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.0"
-          NOTES="Unsigned sideloadable iPadOS .ipa for MacPad (iPadOS 17.4+, iPad A16 & M1–M5, macOS Catalina 10.15 through Tahoe 26, built-in StikJIT). Sideload using SideStore, AltStore, or Sideloadly with app extensions preserved."
+          TAG="v2.0.0"
+          NOTES="Standalone iPadOS .ipa for MacPad (no external VM app required). Embeds upstream QEMU 9.2.2 (x86_64-softmmu), UEFI OVMF firmware, pure-Swift RFB 3.8 display console, QMP control, Apple OS Recovery downloader, iPad (A16) & M1–M5 specs, and built-in StikJIT. Sideload using SideStore, AltStore, or Sideloadly with app extensions preserved."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/MacPad.ipa dist/MacPad.ipa.sha256 --clobber
           else
             gh release create "$TAG" dist/MacPad.ipa dist/MacPad.ipa.sha256 \
-              --title "MacPad $TAG" \
+              --title "MacPad $TAG — Standalone Edition" \
               --notes "$NOTES" \
               --latest
           fi

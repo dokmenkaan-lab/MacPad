@@ -49,9 +49,11 @@ final class AppState: ObservableObject {
     @Published var buildProgress: Double = 0.0
     @Published var buildStageMessage: String = ""
     @Published var buildErrorMessage: String?
+    @Published var activeConsoleVM: ManagedVM?
 
     let vmStore: VMStore
     let jitCoordinator: JITCoordinator
+    let qemuEngine: QEMUEngine
     private let recoveryClient = OSRecoveryClient()
     private let openCoreManager = OpenCoreManager()
     private var activeBuildTask: Task<Bool, Never>?
@@ -63,6 +65,7 @@ final class AppState: ObservableObject {
         self.selectedPreset = detected.preset
         self.vmStore = VMStore()
         self.jitCoordinator = JITCoordinator()
+        self.qemuEngine = QEMUEngine()
 
         self.vmStore.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -70,11 +73,18 @@ final class AppState: ObservableObject {
         self.jitCoordinator.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+        self.qemuEngine.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     func openConfigurator(for release: MacOSRelease, importMode: Bool = false) {
         guard release.isSupportedOnIPad else { return }
         configuratorDraft = ConfiguratorDraft(release: release, initialImportMode: importMode)
+    }
+
+    func openConsole(for vm: ManagedVM) {
+        activeConsoleVM = vm
     }
 
     func cancelActiveBuild() {
@@ -220,16 +230,18 @@ final class AppState: ObservableObject {
                 }
                 try Task.checkCancellation()
 
-                buildStageMessage = "Building .utm VM bundle and QCOW2 disk..."
+                buildStageMessage = "Creating standalone .macpadvm bundle and QCOW2 disk..."
                 buildProgress = 0.85
                 let rootDir = vmStore.rootDirectory
+                let ovmfVarsTemplate = MacPadVMBuilder.locateBundledOVMFVars()
                 let assembled = try await Task.detached(priority: .userInitiated) {
-                    try UTMBundleBuilder.assembleBundle(
+                    try MacPadVMBuilder.assembleBundle(
                         configuration: configuration,
                         openCoreImageURL: openCoreURL,
                         installerImageURL: stagedInstallerURL,
                         installerIsISO: installerIsISO,
-                        destinationDirectory: rootDir
+                        destinationDirectory: rootDir,
+                        ovmfVarsTemplateURL: ovmfVarsTemplate
                     ) { message, frac in
                         Task { @MainActor in
                             self.buildStageMessage = message
@@ -252,7 +264,7 @@ final class AppState: ObservableObject {
                 vmStore.add(managed)
 
                 buildProgress = 1.0
-                buildStageMessage = "Ready! Export or open '\(configuration.vmName)' in UTM."
+                buildStageMessage = "Ready! Boot '\(configuration.vmName)' directly inside MacPad."
                 isBuildingVM = false
                 selectedTab = .library
                 return true
@@ -278,10 +290,5 @@ final class AppState: ObservableObject {
             activeBuildTask = nil
         }
         return result
-    }
-
-    func launchUTMApp() async {
-        guard let url = URL(string: "utm://") else { return }
-        await UIApplication.shared.open(url)
     }
 }

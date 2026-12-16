@@ -78,6 +78,10 @@ struct SidebarRootView: View {
             )
             .environmentObject(appState)
         }
+        .fullScreenCover(item: $appState.activeConsoleVM) { vm in
+            VMConsoleView(vm: vm)
+                .environmentObject(appState)
+        }
     }
 }
 
