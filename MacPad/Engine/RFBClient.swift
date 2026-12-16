@@ -383,21 +383,21 @@ final class RFBClient: ObservableObject {
               srcX + w <= fbWidth, srcY + h <= fbHeight,
               dstX + w <= fbWidth, dstY + h <= fbHeight else { return }
 
-        let stride = fbWidth * 4
+        let rowStride = fbWidth * 4
         let rowBytes = w * 4
         let reverseRows = dstY > srcY
         fbPixels.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
             if reverseRows {
-                for row in stride(from: h - 1, through: 0, by: -1) {
-                    let s = base.advanced(by: (srcY + row) * stride + srcX * 4)
-                    let d = base.advanced(by: (dstY + row) * stride + dstX * 4)
+                for row in Swift.stride(from: h - 1, through: 0, by: -1) {
+                    let s = base.advanced(by: (srcY + row) * rowStride + srcX * 4)
+                    let d = base.advanced(by: (dstY + row) * rowStride + dstX * 4)
                     memmove(d, s, rowBytes)
                 }
             } else {
                 for row in 0..<h {
-                    let s = base.advanced(by: (srcY + row) * stride + srcX * 4)
-                    let d = base.advanced(by: (dstY + row) * stride + dstX * 4)
+                    let s = base.advanced(by: (srcY + row) * rowStride + srcX * 4)
+                    let d = base.advanced(by: (dstY + row) * rowStride + dstX * 4)
                     memmove(d, s, rowBytes)
                 }
             }
