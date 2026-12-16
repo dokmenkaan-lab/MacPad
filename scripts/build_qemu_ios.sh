@@ -126,7 +126,7 @@ if [[ ! -f "$PREFIX/lib/libucontext.a" ]]; then
     BUILD_POSIX=no \
     CC="$IOS_CC" \
     AR="$IOS_AR" \
-    CFLAGS="$IOS_ARCH_FLAGS -O2 -fPIC -DFREESTANDING"
+    CFLAGS="$IOS_ARCH_FLAGS -O2 -fPIC -DFREESTANDING -Iarch/aarch64/include"
   mkdir -p "$PREFIX/include/libucontext"
   cp "$BUILD_TMP/libucontext/libucontext.a" "$PREFIX/lib/libucontext.a"
   cp "$BUILD_TMP/libucontext/include/libucontext/"*.h "$PREFIX/include/libucontext/"
