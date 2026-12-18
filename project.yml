@@ -10,8 +10,8 @@ options:
 settings:
   base:
     MACPAD_BUNDLE_ID: com.macpad.app
-    MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "2.0.1"
+    CURRENT_PROJECT_VERSION: "3"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.4"
     ENABLE_BITCODE: NO
@@ -50,7 +50,6 @@ targets:
     dependencies:
       - target: MacPadJITHelper
         embed: true
-      - sdk: Security.framework
       - sdk: libz.tbd
       - framework: Frameworks/StikJIT.framework
         embed: true

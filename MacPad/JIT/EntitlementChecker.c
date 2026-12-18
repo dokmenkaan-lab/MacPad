@@ -1,19 +1,20 @@
 #include "EntitlementChecker.h"
 
+#include <arpa/inet.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <TargetConditionals.h>
 #include <mach/mach.h>
 #include <mach/vm_map.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
 
-extern CFTypeRef SecTaskCopyValueForEntitlement(void *task, CFStringRef entitlement, CFErrorRef *error);
-extern void *SecTaskCreateFromSelf(CFAllocatorRef allocator);
-
 #define MACPAD_CS_OPS_STATUS 0
+#define MACPAD_CS_OPS_ENTITLEMENTS_BLOB 7
+#define MACPAD_CSMAGIC_EMBEDDED_ENTITLEMENTS 0xfade7171U
 #define MACPAD_CS_DEBUGGED 0x10000000U
 extern int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
 
@@ -38,17 +39,64 @@ static size_t macpad_clamp_align_jit_size(size_t requestedBytes) {
 }
 
 bool MacPadHasGetTaskAllow(void) {
-    void *task = SecTaskCreateFromSelf(NULL);
-    if (task == NULL) {
+    if (MacPadIsCSDebugged()) {
+        return true;
+    }
+
+    uint8_t blob[16384];
+    memset(blob, 0, sizeof(blob));
+    if (csops(getpid(), MACPAD_CS_OPS_ENTITLEMENTS_BLOB, blob, sizeof(blob) - 1) != 0) {
         return false;
     }
-    CFTypeRef value = SecTaskCopyValueForEntitlement(task, CFSTR("get-task-allow"), NULL);
-    bool result = (value == kCFBooleanTrue);
-    if (value != NULL) {
-        CFRelease(value);
+
+    uint32_t rawMagic = 0;
+    uint32_t rawLen = 0;
+    memcpy(&rawMagic, blob, sizeof(rawMagic));
+    memcpy(&rawLen, blob + 4, sizeof(rawLen));
+
+    uint32_t magic = ntohl(rawMagic);
+    uint32_t blobLen = ntohl(rawLen);
+    if (magic != MACPAD_CSMAGIC_EMBEDDED_ENTITLEMENTS || blobLen <= 8) {
+        return false;
     }
-    CFRelease(task);
-    return result;
+    if (blobLen > (uint32_t)(sizeof(blob) - 1)) {
+        blobLen = (uint32_t)(sizeof(blob) - 1);
+    }
+
+    bool allowed = false;
+    CFDataRef data = CFDataCreate(kCFAllocatorDefault, blob + 8, (CFIndex)(blobLen - 8));
+    if (data != NULL) {
+        CFPropertyListRef plist = CFPropertyListCreateWithData(
+            kCFAllocatorDefault,
+            data,
+            kCFPropertyListImmutable,
+            NULL,
+            NULL
+        );
+        CFRelease(data);
+        if (plist != NULL) {
+            if (CFGetTypeID(plist) == CFDictionaryGetTypeID()) {
+                CFDictionaryRef dict = (CFDictionaryRef)plist;
+                if (CFDictionaryGetValue(dict, CFSTR("get-task-allow")) == kCFBooleanTrue ||
+                    CFDictionaryGetValue(dict, CFSTR("com.apple.private.security.no-container")) == kCFBooleanTrue) {
+                    allowed = true;
+                }
+            }
+            CFRelease(plist);
+            return allowed;
+        }
+    }
+
+    blob[blobLen] = '\0';
+    const char *xml = (const char *)(blob + 8);
+    const char *key = strstr(xml, "get-task-allow");
+    if (key != NULL) {
+        const char *trueTag = strstr(key, "<true/>");
+        if (trueTag != NULL && (trueTag - key) < 128) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool MacPadIsCSDebugged(void) {

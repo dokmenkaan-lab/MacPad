@@ -38,7 +38,7 @@ struct JITControlView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    jit.refreshDiagnostics()
+                    jit.refreshDiagnostics(queryHelperTXM: true)
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
@@ -83,7 +83,7 @@ struct JITControlView: View {
             Text("Clears the cached DDI state inside the StikJIT helper extension. Use this if device preparation stalls after an iPadOS update.")
         }
         .onAppear {
-            jit.refreshDiagnostics()
+            jit.refreshDiagnostics(queryHelperTXM: true)
         }
     }
 

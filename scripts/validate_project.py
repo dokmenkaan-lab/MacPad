@@ -57,8 +57,12 @@ def check_plists() -> None:
     with open(ent_path, "rb") as f:
         ent = plistlib.load(f)
     assert ent.get("get-task-allow") is True, "MacPad.entitlements missing get-task-allow"
-    assert ent.get("com.apple.developer.kernel.increased-memory-limit") is True
-    assert ent.get("com.apple.developer.kernel.extended-virtual-addressing") is True
+    assert "com.apple.developer.kernel.extended-virtual-addressing" not in ent, (
+        "MacPad.entitlements must not require paid-only extended-virtual-addressing"
+    )
+    assert "com.apple.developer.kernel.increased-memory-limit" not in ent, (
+        "MacPad.entitlements must not require paid-only increased-memory-limit"
+    )
 
     with open(helper_info_path, "rb") as f:
         h_info = plistlib.load(f)
@@ -68,6 +72,9 @@ def check_plists() -> None:
     )
     assert ext.get("NSExtensionPrincipalClass") == "JITHelperHandler", (
         f"Expected NSExtensionPrincipalClass == JITHelperHandler, got {ext.get('NSExtensionPrincipalClass')}"
+    )
+    assert ext.get("NSExtensionAttributes", {}).get("NSExtensionActivationRule") == "TRUEPREDICATE", (
+        "Helper Info.plist must set NSExtensionActivationRule to TRUEPREDICATE"
     )
 
     with open(helper_ent_path, "rb") as f:
@@ -268,6 +275,21 @@ def check_sources() -> None:
 
     app_state = (ROOT / "MacPad" / "App" / "AppState.swift").read_text(encoding="utf-8")
     assert "import Combine" in app_state and "objectWillChange" in app_state
+
+    ent_checker = (ROOT / "MacPad" / "JIT" / "EntitlementChecker.c").read_text(encoding="utf-8")
+    assert "SecTaskCreateFromSelf" not in ent_checker and "SecTaskCopyValueForEntitlement" not in ent_checker, (
+        "EntitlementChecker.c must use csops instead of private SecTask* APIs"
+    )
+
+    qemu_bridge = (ROOT / "MacPad" / "Engine" / "QEMURuntimeBridge.c").read_text(encoding="utf-8")
+    avail_match = re.search(
+        r"bool\s+MacPadIsQEMUFrameworkAvailable\s*\(void\)\s*\{(.*?)\n\}",
+        qemu_bridge,
+        re.DOTALL,
+    )
+    assert avail_match and "load_qemu_entry" not in avail_match.group(1), (
+        "MacPadIsQEMUFrameworkAvailable must not eagerly dlopen via load_qemu_entry"
+    )
 
     catalog_text = (ROOT / "MacPad" / "Models" / "MacOSRelease.swift").read_text(encoding="utf-8")
     for rel in ("catalina", "bigSur", "monterey", "ventura", "sonoma", "sequoia", "tahoe", "goldenGate"):

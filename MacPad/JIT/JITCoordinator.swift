@@ -105,8 +105,6 @@ final class JITCoordinator: ObservableObject {
                 self.jitPoolSizeMB = 512
             }
         }
-
-        refreshDiagnostics()
     }
 
     var pairingFileURL: URL {
@@ -116,7 +114,12 @@ final class JITCoordinator: ObservableObject {
             .appendingPathComponent("pairingFile.plist")
     }
 
-    func refreshDiagnostics() {
+    func refreshDiagnostics(queryHelperTXM: Bool = false) {
+        if let prev = UserDefaults.standard.string(forKey: "macpad.lastUncaughtException") {
+            UserDefaults.standard.removeObject(forKey: "macpad.lastUncaughtException")
+            appendLog("Recovered from previous exception: \(prev)")
+        }
+
         hasGetTaskAllow = MacPadHasGetTaskAllow()
         isCSDebugged = MacPadIsCSDebugged()
         isDebuggerAttached = MacPadIsDebuggerAttached()
@@ -138,7 +141,7 @@ final class JITCoordinator: ObservableObject {
             self.loopbackProbe = probe
         }
 
-        if helperBundleIdentifier != nil && !isRunningInLiveContainer {
+        if queryHelperTXM && helperBundleIdentifier != nil && !isRunningInLiveContainer {
             Task {
                 await queryTXMStatusFromHelper()
             }

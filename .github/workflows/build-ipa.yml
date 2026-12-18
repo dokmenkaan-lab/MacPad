@@ -84,6 +84,8 @@ jobs:
         with:
           path: Vendor/ios-prefix
           key: ${{ runner.os }}-ios-prefix-${{ hashFiles('scripts/build_qemu_ios.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-ios-prefix-
 
       - name: Cache built MacPadQEMU.framework & QEMUBios
         uses: actions/cache@v4
@@ -130,7 +132,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.0"
+          TAG="v2.0.1"
           NOTES="Standalone iPadOS .ipa for MacPad (no external VM app required). Embeds upstream QEMU 9.2.2 (x86_64-softmmu), UEFI OVMF firmware, pure-Swift RFB 3.8 display console, QMP control, Apple OS Recovery downloader, iPad (A16) & M1–M5 specs, and built-in StikJIT. Sideload using SideStore, AltStore, or Sideloadly with app extensions preserved."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/MacPad.ipa dist/MacPad.ipa.sha256 --clobber

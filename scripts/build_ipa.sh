@@ -13,7 +13,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-for cmd in xcodegen xcodebuild zip unzip python3; do
+for cmd in xcodegen xcodebuild zip unzip python3 codesign; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: Missing required tool '$cmd'." >&2
     exit 1
@@ -75,6 +75,26 @@ PAYLOAD_DIR="$BUILD_DIR/Payload"
 rm -rf "$PAYLOAD_DIR"
 mkdir -p "$PAYLOAD_DIR"
 cp -R "$APP_PATH" "$PAYLOAD_DIR/MacPad.app"
+
+echo "[build_ipa] Signing embedded frameworks, helper extension, and app bundle (ad-hoc inside-out)..."
+rm -rf "$PAYLOAD_DIR/MacPad.app/Frameworks/MacPadQEMU.framework/_CodeSignature" \
+       "$PAYLOAD_DIR/MacPad.app/Frameworks/StikJIT.framework/_CodeSignature" \
+       "$PAYLOAD_DIR/MacPad.app/PlugIns/MacPadJITHelper.appex/_CodeSignature" \
+       "$PAYLOAD_DIR/MacPad.app/_CodeSignature"
+
+/usr/bin/codesign --force --sign - --timestamp=none \
+  "$PAYLOAD_DIR/MacPad.app/Frameworks/MacPadQEMU.framework"
+/usr/bin/codesign --force --sign - --timestamp=none \
+  "$PAYLOAD_DIR/MacPad.app/Frameworks/StikJIT.framework"
+/usr/bin/codesign --force --sign - --timestamp=none \
+  --entitlements "$ROOT_DIR/MacPadJITHelper/MacPadJITHelper.entitlements" \
+  "$PAYLOAD_DIR/MacPad.app/PlugIns/MacPadJITHelper.appex"
+/usr/bin/codesign --force --sign - --timestamp=none \
+  --entitlements "$ROOT_DIR/MacPad/Resources/MacPad.entitlements" \
+  "$PAYLOAD_DIR/MacPad.app"
+
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$PAYLOAD_DIR/MacPad.app"
+/usr/bin/codesign -d --entitlements :- "$PAYLOAD_DIR/MacPad.app" || true
 
 pushd "$BUILD_DIR" >/dev/null
 zip -qry "$IPA_PATH" Payload

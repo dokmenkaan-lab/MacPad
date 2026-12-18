@@ -24,7 +24,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-for cmd in xcrun meson ninja pkg-config python3 curl tar bunzip2 install_name_tool make; do
+for cmd in xcrun meson ninja pkg-config python3 curl tar bunzip2 install_name_tool make codesign; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: Missing required tool '$cmd'." >&2
     exit 1
@@ -306,6 +306,16 @@ cat > "$OUT_FRAMEWORK/Info.plist" <<'EOF'
 	<string>1</string>
 	<key>MinimumOSVersion</key>
 	<string>17.4</string>
+	<key>DTPlatformName</key>
+	<string>iphoneos</string>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>2</integer>
+	</array>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>iPhoneOS</string>
@@ -313,6 +323,8 @@ cat > "$OUT_FRAMEWORK/Info.plist" <<'EOF'
 </dict>
 </plist>
 EOF
+
+/usr/bin/codesign --force --sign - --timestamp=none "$OUT_FRAMEWORK"
 
 echo "[build_qemu_ios] Staging upstream QEMU x86_64 firmware and keymaps into $OUT_BIOS..."
 rm -rf "$OUT_BIOS"

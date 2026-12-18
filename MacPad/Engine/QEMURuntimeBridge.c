@@ -96,7 +96,11 @@ static macpad_qemu_run_fn load_qemu_entry(void) {
 }
 
 bool MacPadIsQEMUFrameworkAvailable(void) {
-    return load_qemu_entry() != NULL;
+    char path[PATH_MAX];
+    if (!resolve_qemu_binary_path(path, sizeof(path))) {
+        return false;
+    }
+    return access(path, R_OK) == 0;
 }
 
 static void *macpad_log_reader_thread(void *arg) {

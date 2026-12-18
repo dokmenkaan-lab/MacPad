@@ -192,6 +192,43 @@ def patch_rcu(qemu_dir: Path) -> None:
     patch_file(rcu, "rcu iOS pthread_atfork guard", old, new)
 
 
+def patch_cpuinfo_aarch64(qemu_dir: Path) -> None:
+    cpuinfo = qemu_dir / "util" / "cpuinfo-aarch64.c"
+    old = """    assert(errno == ENOENT);
+    return false;"""
+    new = """    /* iPadOS sandbox may return EPERM or EINVAL for hw.optional.arm.FEAT_* sysctls */
+    return false;"""
+    patch_file(cpuinfo, "cpuinfo-aarch64 iOS sysctl errno guard", old, new)
+
+
+def patch_cacheflush(qemu_dir: Path) -> None:
+    cacheflush = qemu_dir / "util" / "cacheflush.c"
+    old = """#elif defined(CONFIG_DARWIN)
+# include <sys/sysctl.h>
+static void sys_cache_info(int *isize, int *dsize)
+{
+    /* There's only a single sysctl for both I/D cache line sizes.  */
+    long size;
+    size_t len = sizeof(size);
+    if (!sysctlbyname("hw.cachelinesize", &size, &len, NULL, 0)) {
+        *isize = *dsize = size;
+    }
+}"""
+    new = """#elif defined(CONFIG_DARWIN)
+# include <sys/sysctl.h>
+static void sys_cache_info(int *isize, int *dsize)
+{
+    /* Zero-init 64-bit buffer and validate power-of-two before assigning on arm64 iOS. */
+    uint64_t size = 0;
+    size_t len = sizeof(size);
+    if (sysctlbyname("hw.cachelinesize", &size, &len, NULL, 0) == 0 &&
+        size > 0 && size <= 4096 && (size & (size - 1)) == 0) {
+        *isize = *dsize = (int)size;
+    }
+}"""
+    patch_file(cacheflush, "cacheflush iOS hw.cachelinesize guard", old, new)
+
+
 def patch_main(qemu_dir: Path) -> None:
     main_c = qemu_dir / "system" / "main.c"
     old = """int main(int argc, char **argv)
@@ -520,6 +557,8 @@ def main() -> None:
     patch_os_posix(qemu_dir)
     patch_file_posix(qemu_dir)
     patch_rcu(qemu_dir)
+    patch_cpuinfo_aarch64(qemu_dir)
+    patch_cacheflush(qemu_dir)
     patch_main(qemu_dir)
     patch_tcg_region(qemu_dir)
     patch_meson(qemu_dir)

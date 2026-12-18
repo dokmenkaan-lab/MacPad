@@ -82,6 +82,9 @@ struct SidebarRootView: View {
             VMConsoleView(vm: vm)
                 .environmentObject(appState)
         }
+        .task {
+            appState.jitCoordinator.refreshDiagnostics(queryHelperTXM: false)
+        }
     }
 }
 
